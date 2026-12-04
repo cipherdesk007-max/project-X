@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from . import audit, config, connectors, db
 from .errors import ApiError
@@ -34,6 +35,9 @@ FIELDS = [
     ("Ricerca web", "SEARXNG_URL", "Indirizzo della tua istanza SearXNG", False, "url"),
     ("Google", "GOOGLE_CLIENT_ID", "ID client OAuth", False, "text"),
     ("Google", "GOOGLE_CLIENT_SECRET", "Segreto client OAuth", True, "text"),
+    ("Social", "META_APP_ID", "Facebook e Instagram: ID dell'applicazione Meta", False, "text"),
+    ("Social", "META_APP_SECRET", "Facebook e Instagram: segreto dell'applicazione Meta", True, "text"),
+    ("Social", "META_GRAPH_VERSION", "Versione della Graph API di Meta, per esempio v26.0 (vuoto = v26.0)", False, "graph"),
     ("Registrazione", "SFB_REGISTRATION", "Registrazione aperta (1 sì, 0 no)", False, "bool"),
     ("Registrazione", "SFB_TRIAL_DAYS", "Giorni di prova gratuita (0 = nessuna scadenza)", False, "int"),
     ("Registrazione", "SFB_REGISTER_PLATFORM_KEYS", "Chi si registra usa le tue chiavi dei modelli (1 sì, 0 no)", False, "bool"),
@@ -105,7 +109,8 @@ def view(con):
             value = "1" if value.strip().lower() in ("1", "aperta") else "0"
         out.append({"group": group, "key": key, "label": label, "secret": secret, "kind": kind, "set": bool(panel or env),
                     "value": value, "source": "pannello" if panel else (".env" if env else "")})
-    return {"fields": out, "encrypted": bool(connectors._fernet()), "webhook_url": config.get("SFB_PUBLIC_URL", "").rstrip("/") + "/api/billing/webhook"}
+    return {"fields": out, "encrypted": bool(connectors._fernet()), "webhook_url": config.get("SFB_PUBLIC_URL", "").rstrip("/") + "/api/billing/webhook",
+            "meta_redirect_uri": config.get("SFB_PUBLIC_URL", "").rstrip("/") + "/api/social/meta/callback"}
 
 
 def _clean(key, value):
@@ -117,6 +122,10 @@ def _clean(key, value):
         raise ApiError(400, "Valore non valido per «%s»." % label)
     if kind == "int" and not (v.isdigit() and int(v) <= 100000000):
         raise ApiError(400, "«%s» deve essere un numero intero." % label)
+    if kind == "graph" and not re.fullmatch(r"v\d{1,3}\.\d", v):
+        raise ApiError(400, "La versione della Graph API si scrive come v26.0.")
+    if key == "META_APP_ID" and not re.fullmatch(r"\d{5,25}", v):
+        raise ApiError(400, "L'ID dell'applicazione Meta è un numero: si copia dalla pagina dell'applicazione su developers.facebook.com.")
     if kind == "effort" and v not in EFFORTS:
         raise ApiError(400, "«%s»: scrivi low, high oppure max, o lascia vuoto." % label.split(":")[0])
     if key == "SFB_LLM_TIMEOUT" and not 10 <= int(v) <= 900:

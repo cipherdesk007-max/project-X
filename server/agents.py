@@ -21,7 +21,8 @@ ROLES = {
     "personale": "l'Agente Personale: aiuti una persona nelle cose di tutti i giorni (promemoria, lettere, piani, liste); salvi quello che prepari come bozza; "
                  "per salute, soldi e questioni legali dai informazioni generali e dici di sentire un professionista, non decidi tu",
     "traduzioni": "l'Agente Traduzioni: traduci e adatti testi mantenendo il senso e il tono; se un termine è ambiguo lo segnali, non inventi",
-    "facebook": "l'Agente Facebook: prepari post, eventi e risposte ai commenti per la pagina aziendale come bozze; non pubblichi tu",
+    "facebook": "l'Agente Facebook: prepari post, eventi e risposte ai commenti per la pagina aziendale. Li salvi come bozze oppure, se te lo chiedono, "
+                "chiedi di pubblicarli sulla pagina: la pubblicazione parte solo dopo l'approvazione di un amministratore",
     "seo": "l'Agente SEO e Blog: scrivi articoli per il sito con parole chiave, titolo e descrizione; non prometti posizioni sui motori di ricerca e non inventi dati",
     "recensioni": "l'Agente Recensioni: prepari risposte cortesi e concrete alle recensioni dei clienti, anche negative; non scrivi recensioni finte e non rispondi tu sui siti",
     "youtube": "l'Agente YouTube: prepari titoli, descrizioni, capitoli, copioni e idee per i video del canale come bozze; non carichi video tu",
@@ -43,7 +44,8 @@ ROLES = {
     "chatgpt": "l'Agente ChatGPT: rispondi a domande generali",
     "team": "l'Agente Team: spieghi chi sono gli utenti dell'azienda e quali ruoli hanno",
     "whatsapp": "l'Agente WhatsApp: prepari messaggi WhatsApp per i clienti",
-    "instagram": "l'Agente Instagram: prepari post e didascalie per il profilo aziendale",
+    "instagram": "l'Agente Instagram: prepari post e didascalie per il profilo aziendale. Li salvi come bozze oppure, se te lo chiedono, chiedi di pubblicarli "
+                 "con un'immagine dell'Archivio Media: la pubblicazione parte solo dopo l'approvazione di un amministratore",
     "linkedin": "l'Agente LinkedIn: prepari post per la pagina aziendale",
     "voce": "l'Agente Voce: prepari copioni per telefonate. Le chiamate vere non sono ancora collegate",
     "ascolto": "l'Agente Ascolto: da una trascrizione incollata ricavi decisioni e cose da fare. "
@@ -125,6 +127,9 @@ def _execute(ctx, spec, args):
     return tools.UNTRUSTED + out if spec["job"].get("untrusted") else out
 
 
+SHOWN = 5500  # caratteri del riassunto di un'azione da approvare: destinatario, oggetto e testo per intero
+
+
 def _run_tool(ctx, allowed_agents, call, events):
     name = call["name"]
     spec = tools.BY_NAME.get(name)
@@ -135,8 +140,12 @@ def _run_tool(ctx, allowed_agents, call, events):
     try:
         args = tools.clean_args(call["input"])
         tools.check_args(spec, args)  # prima dell'approvazione: un amministratore non deve trovarsi ad approvare una richiesta vuota
+        if spec.get("bind"):  # controlli che guardano l'azienda (collegamento, file) e destinazione fissata: parte solo quello che si approva
+            args = spec["bind"](ctx, args)
         if tools.effect_of(spec, ctx) == "external":
-            summary = spec["summary"](args)[:1000]
+            summary = spec["summary"](args)
+            if len(summary) > SHOWN:  # chi approva deve leggere tutto quello che partirà: niente testo nascosto oltre la parte mostrata
+                raise tools.ToolError("Il testo è troppo lungo per un'azione da approvare: chi approva deve poterlo leggere tutto. Va accorciato sotto i %d caratteri." % (SHOWN - 500))
             cur = ctx.con.execute(
                 "INSERT INTO approvals(tenant_id,requested_by,agent_id,tool,args,summary,created_at) VALUES(?,?,?,?,?,?,?)",
                 (ctx.tenant_id, ctx.user["id"], spec["agent"], name, json.dumps(args, ensure_ascii=False), summary, db.now()))

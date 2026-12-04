@@ -46,6 +46,12 @@ def decide(text, tool_names):
         return "crm_aggiungi_lead", args
     if has("crm_elenca_lead") and re.search(r"(elenca|lista|mostra|quali|vedi).*lead", low):
         return "crm_elenca_lead", {}
+    if has("facebook_pubblica_post") and "facebook" in low and "pubblica" in low:
+        picture = re.search(r"immagine\s+(?:n\.\s*)?(\d+)", low)
+        return "facebook_pubblica_post", dict({"testo": _after_colon(text)}, **({"immagine": int(picture.group(1))} if picture else {}))
+    if has("instagram_pubblica_post") and "instagram" in low and "pubblica" in low:
+        picture = re.search(r"immagine\s+(?:n\.\s*)?(\d+)", low)
+        return "instagram_pubblica_post", dict({"testo": _after_colon(text)}, **({"immagine": int(picture.group(1))} if picture else {}))
     if has("telegram_invia_messaggio") and "telegram" in low and re.search(r"(manda|invia|scrivi)", low):
         return "telegram_invia_messaggio", {"testo": _after_colon(text)}
     if has("whatsapp_invia_messaggio") and "whatsapp" in low and re.search(r"(manda|invia|scrivi)", low):

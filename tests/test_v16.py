@@ -76,7 +76,7 @@ class Sicurezza(Base):
         """Questa tabella è la decisione su chi può chiamare cosa. Una rotta nuova, o un permesso allargato, fa fallire la prova:
         va aggiunta qui a ragion veduta. Tutto quello che non è elencato è riservato agli amministratori dell'azienda."""
         expected = {
-            "public": ['GET /api/google/callback', 'GET /api/health', 'GET /api/launcher/catalog', 'GET /api/launcher/packages/([a-z]+)', 'GET /api/launcher/sync',
+            "public": ['GET /api/google/callback', 'GET /api/social/meta/callback', 'GET /api/health', 'GET /api/launcher/catalog', 'GET /api/launcher/packages/([a-z]+)', 'GET /api/launcher/sync',
                        'GET /api/register', 'GET /api/verify', 'POST /api/launcher/jobs/(d+)/progress', 'POST /api/launcher/jobs/(d+)/result', 'POST /api/launcher/jobs/claim',
                        'POST /api/launcher/pair', 'POST /api/launcher/report', 'POST /api/login', 'POST /api/password/forgot', 'POST /api/password/reset', 'POST /api/register',
                        'POST /api/register/resend'],

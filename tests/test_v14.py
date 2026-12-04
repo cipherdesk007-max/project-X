@@ -148,9 +148,14 @@ class AgentiPerTutti(Base):
         owner = {}
         for t in tools.TOOLS:
             owner.setdefault(t["agent"], []).append(t["name"])
-        for agent_id in ("personale", "traduzioni", "facebook", "seo", "recensioni", "youtube", "tiktok", "contratti"):
+        for agent_id in ("personale", "traduzioni", "seo", "recensioni", "youtube", "tiktok", "contratti"):
             self.assertEqual(owner.get(agent_id), [agent_id + "_salva_bozza"])
             self.assertIn("non", agents.ROLES[agent_id], "il ruolo dice anche cosa l'agente non fa")
+        for agent_id in ("facebook", "instagram"):  # collegati davvero dalla versione 31: pubblicano, ma solo dopo approvazione
+            mine = {t["name"]: t for t in tools.TOOLS if t["agent"] == agent_id}
+            self.assertEqual(mine[agent_id + "_pubblica_post"]["effect"], "external")
+            self.assertEqual([n for n, t in mine.items() if t["effect"] == "external"], [agent_id + "_pubblica_post"])
+            self.assertIn("solo dopo l'approvazione", agents.ROLES[agent_id])
         self.assertIn("legale", agents.ROLES["contratti"])
         self.assertIn("finte", agents.ROLES["recensioni"])
         counts, total = [], 0

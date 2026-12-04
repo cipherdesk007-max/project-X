@@ -1400,12 +1400,73 @@
 "sab": "Sat",
 "dom": "Sun",
 "ogni giorno": "every day",
-"Esito:": "Outcome:"
+"Esito:": "Outcome:",
+"Facebook non ha confermato la pubblicazione.": "Facebook did not confirm the publication.",
+"Instagram non ha accettato l'immagine.": "Instagram did not accept the image.",
+"Instagram non ha confermato la pubblicazione.": "Instagram did not confirm the publication.",
+"Instagram non è riuscito a usare l'immagine (deve essere un JPEG, con proporzioni tra 4:5 e 1,91:1).": "Instagram could not use the image (it must be a JPEG, with an aspect ratio between 4:5 and 1.91:1).",
+"Instagram sta ancora preparando l'immagine: il post non è stato pubblicato. Riprova tra qualche minuto.": "Instagram is still preparing the image: the post was not published. Try again in a few minutes.",
+"L'ID dell'applicazione Meta è un numero: si copia dalla pagina dell'applicazione su developers.facebook.com.": "The Meta app ID is a number: copy it from the app's page on developers.facebook.com.",
+"La pagina collegata è cambiata dopo la richiesta: l'azione non parte. Va chiesta di nuovo.": "The connected page changed after the request: the action will not run. It must be requested again.",
+"La versione della Graph API si scrive come v26.0.": "The Graph API version is written like v26.0.",
+"Per Instagram serve un'immagine: indica il numero di un'immagine dell'Archivio Media.": "Instagram needs an image: give the number of an image in the Media Archive.",
+"Per collegare Facebook gli accessi devono essere cifrati: sul server servono la chiave di cifratura e il pacchetto «cryptography» (vedi GUIDA).": "To connect Facebook the access tokens must be encrypted: the server needs the encryption key and the «cryptography» package (see GUIDA).",
+"Per pubblicare un'immagine il server deve essere raggiungibile da Internet in HTTPS.": "To publish an image the server must be reachable from the Internet over HTTPS.",
+"Più pagine Facebook sono collegate: un amministratore sceglie quella da usare nel Centro di controllo, scheda Collegamenti.": "Several Facebook pages are connected: an administrator chooses which one to use in the Control Centre, Links tab.",
+"Questa pagina non è tra quelle collegate.": "This page is not among the connected ones.",
+"«immagine» deve essere il numero di un file dell'Archivio Media.": "«immagine» must be the number of a file in the Media Archive.",
+"Facebook e Instagram non sono configurati sulla piattaforma: il gestore inserisce ID e segreto dell'applicazione Meta nel pannello, Impostazioni della piattaforma, gruppo «Social».": "Facebook and Instagram are not configured on the platform: the platform operator enters the Meta app ID and secret in the panel, Platform settings, «Social» group.",
+"Facebook non è collegato. Un amministratore collega la pagina nel Centro di controllo, scheda Collegamenti.": "Facebook is not connected. An administrator connects the page in the Control Centre, Links tab.",
+"Il collegamento con Facebook non è più valido (revocato, o è cambiata la password): un amministratore deve ricollegarlo.": "The Facebook connection is no longer valid (revoked, or the password changed): an administrator must reconnect it.",
+"Pagina Facebook dell'azienda": "The company's Facebook page",
+"Prepara post e didascalie per il profilo aziendale, e pubblica le foto.": "Prepares posts and captions for the company profile, and publishes photos.",
+"Prepara post, eventi e risposte ai commenti per la pagina aziendale, e pubblica i post.": "Prepares posts, events and replies to comments for the company page, and publishes posts.",
+"Profilo Instagram professionale collegato alla pagina Facebook": "Professional Instagram profile linked to the Facebook page",
+"Pubblica solo dopo approvazione": "Publishes only after approval",
+"Pubblica su Facebook:": "Publish on Facebook:",
+"Pubblica su Instagram l'immagine 1:": "Publish image 1 on Instagram:",
+"Facebook e Instagram: ID dell'applicazione Meta": "Facebook and Instagram: Meta app ID",
+"Facebook e Instagram: segreto dell'applicazione Meta": "Facebook and Instagram: Meta app secret",
+"Social": "Social",
+"Versione della Graph API di Meta, per esempio v26.0 (vuoto = v26.0)": "Meta Graph API version, for example v26.0 (empty = v26.0)",
+"A questa pagina non è collegato un profilo Instagram professionale: l'Agente Instagram resta alle bozze.": "No professional Instagram profile is linked to this page: the Instagram Agent stays at drafts.",
+"Collega Facebook": "Connect Facebook",
+"Con questo account non gestisci nessuna pagina Facebook su cui pubblicare.": "With this account you do not manage any Facebook page you can publish to.",
+"Facebook collegato.": "Facebook connected.",
+"Facebook e Instagram": "Facebook and Instagram",
+"Facebook e Instagram non sono ancora configurati sulla piattaforma. Il gestore crea un'applicazione su developers.facebook.com, scrive ID e segreto nel pannello (Impostazioni della piattaforma, gruppo «Social») e registra questo indirizzo di ritorno:": "Facebook and Instagram are not configured on the platform yet. The platform operator creates an app on developers.facebook.com, enters its ID and secret in the panel (Platform settings, «Social» group) and registers this return address:",
+"Facebook non ha accettato il codice: il gestore controlla ID, segreto e indirizzo di ritorno dell'applicazione Meta.": "Facebook did not accept the code: the platform operator checks the Meta app's ID, secret and return address.",
+"Facebook non ha concesso il permesso di leggere le pagine.": "Facebook did not grant permission to read the pages.",
+"Il collegamento va concluso nello stesso browser e allo stesso indirizzo in cui è iniziato.": "The connection must be completed in the same browser and at the same address where it started.",
+"Il consenso è stato negato su Facebook.": "Consent was denied on Facebook.",
+"Instagram:": "Instagram:",
+"Non è stato possibile salvare gli accessi cifrati: il gestore controlla la chiave di cifratura del server.": "The encrypted access tokens could not be saved: the platform operator checks the server's encryption key.",
+"Pagina su cui pubblicare": "Page to publish on",
+"Per collegare Facebook gli accessi devono essere cifrati: lo imposta il gestore sul server (vedi GUIDA).": "To connect Facebook the access tokens must be encrypted: the platform operator sets this up on the server (see GUIDA).",
+"Ricollega": "Reconnect",
+"Scegli la pagina": "Choose the page",
+"scegli la pagina": "choose the page",
+"un amministratore": "an administrator",
+"Si apre la pagina di consenso di Facebook e poi torni qui. La password di Facebook non passa mai da Alvea.": "Facebook's consent page opens and then you come back here. Your Facebook password never passes through Alvea.",
+"facebook_pubblica_post": "publish Facebook post",
+"facebook pubblica post": "publish Facebook post",
+"instagram_pubblica_post": "publish Instagram post",
+"instagram pubblica post": "publish Instagram post",
+"facebook_elenca_immagini": "list images",
+"facebook elenca immagini": "list images",
+"instagram_elenca_immagini": "list images",
+"instagram elenca immagini": "list images",
+"Facebook e Instagram: non configurati (ID e segreto dell'applicazione Meta nel gruppo «Social»).": "Facebook and Instagram: not configured (Meta app ID and secret in the «Social» group).",
+"collegato": "connected"
 },
 "patterns": [
 [
 "In Stripe crea un webhook verso {0} con gli eventi checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated e customer.subscription.deleted, e copia qui il suo segreto. Per la disdetta e il cambio carta attiva in Stripe il portale clienti. I prezzi sono abbonamenti mensili creati in Stripe, uno per pacchetto.",
 "In Stripe, create a webhook to {0} with the events checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated and customer.subscription.deleted, and copy its secret here. For cancellation and card changes, enable the customer portal in Stripe. The prices are monthly subscriptions created in Stripe, one per plan."
+],
+[
+"Nell'applicazione Meta aggiungi l'accesso con Facebook e registra come indirizzo di ritorno {0}. Permessi usati: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish. Finché Meta non li ha approvati, possono collegarsi solo le persone che hanno un ruolo nell'applicazione.",
+"In the Meta app add Facebook Login and register {0} as the return address. Permissions used: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish. Until Meta has approved them, only people who have a role in the app can connect."
 ],
 [
 "Se sei un consumatore hai 14 giorni dalla conclusione del contratto per recedere senza dare motivazioni, scrivendo a {0} (articoli 52 e seguenti del Codice del consumo). Se hai chiesto di iniziare a usare il servizio subito, in caso di recesso paghi solo la parte corrispondente ai giorni di servizio già forniti.",
@@ -1422,6 +1483,10 @@
 [
 "Ogni agente acceso costa {0} € al mese in più. Accendi solo gli agenti che ti servono: {1} attivi su {2} disponibili con il pacchetto {3}. Un agente spento non risponde, non riceve strumenti e non esegue azioni, nemmeno quelle già in attesa.",
 "Each agent switched on costs an extra €{0} per month. Switch on only the agents you need: {1} active out of {2} available with the {3} plan. An agent that is switched off does not reply, receives no tools and carries out no actions, not even those already waiting."
+],
+[
+"Facebook e Instagram: Meta riconosce l'applicazione «%s» (Graph API %s). Indirizzo di ritorno da registrare nell'applicazione: %s. Finché Meta non ha approvato i permessi, possono collegarsi solo le persone con un ruolo nell'applicazione.",
+"Facebook and Instagram: Meta recognises the app «{0}» (Graph API {1}). Return address to register in the app: {2}. Until Meta has approved the permissions, only people with a role in the app can connect."
 ],
 [
 "Il modello non ha risposto entro %d secondi. Riprova; se succede spesso con un modello che ragiona a lungo, il gestore può alzare l'attesa o abbassare il ragionamento nel pannello, Impostazioni della piattaforma, gruppo «Modelli».",
@@ -1460,12 +1525,20 @@
 "The {0:t} plan allows {1} active automated jobs. The extra ones are paused, not deleted: you can choose which to keep active from the Automations tab."
 ],
 [
+"Alla pagina Facebook «%s» non è collegato un profilo Instagram professionale. Si collega dalle impostazioni della pagina su Facebook, poi si ricollega qui.",
+"No professional Instagram profile is linked to the Facebook page «{0}». Link it from the page's settings on Facebook, then reconnect here."
+],
+[
 "Crediti finiti: gli agenti che usano i modelli della piattaforma sono fermi fino alla ricarica del {0}, oppure finché non ne compri altri.",
 "Credits used up: the agents that use the platform's models are stopped until the top-up on {0}, or until you buy more."
 ],
 [
 "Nessun computer dell'azienda è acceso e pronto per l'Agente %s. Apri il launcher sul computer (Centro di controllo, scheda Computer).",
 "No company computer is on and ready for the {0:t} Agent. Open the launcher on the computer (Control Centre, Computers tab)."
+],
+[
+"Il testo è troppo lungo per un'azione da approvare: chi approva deve poterlo leggere tutto. Va accorciato sotto i %d caratteri.",
+"The text is too long for an action that needs approval: the approver must be able to read all of it. Shorten it to under {0} characters."
 ],
 [
 "Modello locale sul server (Ollama): servono {0} GB di memoria e {1} core, qui non ci sono. Risponde a una persona alla volta.",
@@ -1518,6 +1591,10 @@
 [
 "Archivio: lo spazio libero basta per {0} aziende che riempiono tutti i {1} GB del pacchetto più grande.",
 "Archive: the free space is enough for {0} companies filling all {1} GB of the largest plan."
+],
+[
+"Collegato da {0}. I post escono solo dopo l'approvazione di un amministratore, sulla pagina scelta qui.",
+"Connected by {0:t}. Posts go out only after an administrator approves them, on the page chosen here."
 ],
 [
 "Il montaggio sui nostri server non è attivo. Imposta l'Agente %s su «computer» nella scheda Computer.",
@@ -1612,6 +1689,10 @@
 "«{0}» is not an email address. A single address is needed, written in full."
 ],
 [
+"Facebook e Instagram: Meta non accetta ID e segreto dell'applicazione (%s).",
+"Facebook and Instagram: Meta does not accept the app ID and secret ({0})."
+],
+[
 "La memoria contiene già %d fatti: toglierne qualcuno prima di aggiungerne.",
 "The memory already holds {0} facts: remove some before adding more."
 ],
@@ -1640,8 +1721,16 @@
 "Less than a fifth of the credits is left. Those included are topped up on {0}."
 ],
 [
+"Instagram accetta solo immagini JPEG: il file n. %d è di un altro tipo.",
+"Instagram accepts only JPEG images: file no. {0} is of another type."
+],
+[
 "Disco: {0} GB liberi. Foto e video dei clienti lo riempiono in fretta.",
 "Disk: {0} GB free. Customers' photos and videos fill it quickly."
+],
+[
+"Il file n. %d non è un'immagine dell'Archivio Media di questa azienda.",
+"File no. {0} is not an image in this company's Media Archive."
 ],
 [
 "Azienda non trovata: «%s». L'elenco è in «python3 manage.py aziende».",
@@ -1660,6 +1749,10 @@
 "To renew with card, open the Subscription tab: {0}/#abbonamento"
 ],
 [
+"Pubblicare sulla pagina Facebook «%s» con l'immagine n. %s (%s): %s",
+"Publish on the Facebook page «{0}» with image no. {1} ({2}): {3}"
+],
+[
 "Il contenuto del file prodotto non corrisponde all'estensione .%s.",
 "The content of the produced file does not match the .{0} extension."
 ],
@@ -1670,6 +1763,14 @@
 [
 "{0} · {1} core · {2} GB di memoria · {3} GB liberi · launcher {4}",
 "{0} · {1} cores · {2} GB of memory · {3} GB free · launcher {4}"
+],
+[
+"Pubblicare sul profilo Instagram %s con l'immagine n. %s (%s): %s",
+"Publish on the Instagram profile {0} with image no. {1} ({2}): {3}"
+],
+[
+"Il testo è troppo lungo per %s: %d caratteri, il massimo è %d.",
+"The text is too long for {0}: {1} characters, the maximum is {2}."
 ],
 [
 "Spazio dell'archivio esaurito: il pacchetto %s prevede %d MB.",
@@ -1702,6 +1803,10 @@
 [
 "«%s» deve essere una data e ora ISO, es. 2026-12-01T10:00.",
 "«{0:t}» must be an ISO date and time, e.g. 2026-12-01T10:00."
+],
+[
+"Instagram accetta al massimo %d hashtag in una didascalia.",
+"Instagram accepts at most {0} hashtags in a caption."
 ],
 [
 "Il contenuto del file non corrisponde all'estensione .%s.",
@@ -1832,6 +1937,10 @@
 "Editing a video: {0}% on the computer «{1}»"
 ],
 [
+"%s non ha dato il permesso di pubblicare: %s",
+"{0} did not give permission to publish: {1}"
+],
+[
 "Accesso al server di posta non riuscito: %s",
 "Could not sign in to the mail server: {0:t}"
 ],
@@ -1842,6 +1951,10 @@
 [
 "Lavoro n. %s non riuscito sui nostri server",
 "Job no. {0} failed on our servers"
+],
+[
+"Post pubblicato sulla pagina Facebook «%s».",
+"Post published on the Facebook page «{0}»."
 ],
 [
 "%s è obbligatorio (massimo 120 caratteri).",
@@ -1868,6 +1981,14 @@
 "— set{0:t}: type only to change it"
 ],
 [
+"Pubblicare sulla pagina Facebook «%s»: %s",
+"Publish on the Facebook page «{0}»: {1}"
+],
+[
+"Post pubblicato sul profilo Instagram %s.",
+"Post published on the Instagram profile {0}."
+],
+[
 "Azione in attesa di approvazione (n. %d)",
 "Action awaiting approval (no. {0})"
 ],
@@ -1890,6 +2011,10 @@
 [
 "Codici di riserva non ancora usati: {0}",
 "Backup codes not yet used: {0}"
+],
+[
+"Pubblicare sul profilo Instagram %s: %s",
+"Publish on the Instagram profile {0}: {1}"
 ],
 [
 "Tipo di file non ammesso. Ammessi: %s.",
@@ -2124,6 +2249,10 @@
 "Video ready (job no. {0})"
 ],
 [
+"%s ha rifiutato il post: %s",
+"{0} rejected the post: {1}"
+],
+[
 "Agente {0}, incluso da {1}",
 "{0:t} Agent, included from {1:t}"
 ],
@@ -2274,6 +2403,10 @@
 [
 "{0} di {1} fatti",
 "{0} of {1} done"
+],
+[
+"· Instagram @{0}",
+"· Instagram @{0}"
 ],
 [
 "Scrivi a {0}...",

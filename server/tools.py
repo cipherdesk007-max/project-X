@@ -12,7 +12,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import clock, config, connectors, db, google, memory
+from . import clock, config, connectors, db, google, media, memory, social
 from .errors import ApiError
 
 LEAD_STATES = ("nuovo", "contattato", "qualificato", "cliente", "perso")
@@ -175,6 +175,13 @@ def amministrazione_salva_bozza(ctx, a):
     return _draft(ctx, "amministrazione", kind, _s(a, "titolo", 200, required=True), _s(a, "testo", 20000, required=True))
 
 
+def social_elenca_immagini(ctx, a):
+    rows = ctx.con.execute("SELECT id, original_name, mime FROM media_assets WHERE tenant_id=? AND kind='immagine' ORDER BY id DESC LIMIT 40", (ctx.tenant_id,)).fetchall()
+    if not rows:
+        return "Nell'Archivio Media non ci sono immagini: si caricano dal Centro di controllo, scheda Archivio Media."
+    return "\n".join("n. %d | %s | %s" % (r["id"], r["original_name"], "JPEG" if r["mime"] == "image/jpeg" else r["mime"]) for r in rows)
+
+
 def contenuti_elenca_bozze(ctx, a):
     rows = db.rows(ctx.con.execute(
         "SELECT id, channel, title, created_at FROM drafts WHERE tenant_id=? ORDER BY id DESC LIMIT 30",
@@ -182,6 +189,85 @@ def contenuti_elenca_bozze(ctx, a):
     if not rows:
         return "Nessuna bozza salvata."
     return "\n".join("#%d [%s] %s (%s)" % (r["id"], r["channel"], r["title"], r["created_at"]) for r in rows)
+
+
+def _social_text(a, limit, what):
+    text = _s(a, "testo", 70000, required=True)
+    if len(text) > limit:
+        raise ToolError("Il testo è troppo lungo per %s: %d caratteri, il massimo è %d." % (what, len(text), limit))
+    return text
+
+
+def _social_image(ctx, a, required=False, jpeg=False):
+    """L'immagine dell'Archivio Media da pubblicare: deve essere di questa azienda. Ritorna la riga, oppure None se non è stata chiesta."""
+    raw = a.get("immagine")
+    if raw in (None, "", 0, "0"):
+        if required:
+            raise ToolError("Per Instagram serve un'immagine: indica il numero di un'immagine dell'Archivio Media.")
+        return None
+    try:
+        asset_id = int(str(raw).strip().lstrip("n. #"))
+    except ValueError:
+        raise ToolError("«immagine» deve essere il numero di un file dell'Archivio Media.")
+    row = ctx.con.execute("SELECT * FROM media_assets WHERE id=? AND tenant_id=?", (asset_id, ctx.tenant_id)).fetchone()
+    if not row or row["kind"] != "immagine":
+        raise ToolError("Il file n. %d non è un'immagine dell'Archivio Media di questa azienda." % asset_id)
+    if jpeg and row["mime"] != "image/jpeg":
+        raise ToolError("Instagram accetta solo immagini JPEG: il file n. %d è di un altro tipo." % asset_id)
+    return row
+
+
+def _social_link(row):
+    """L'indirizzo, valido pochi minuti, da cui Facebook e Instagram scaricano l'immagine. Devono poterlo raggiungere da Internet."""
+    base = google.public_url()
+    if not base.startswith("https://") and config.get("SFB_ALLOW_HTTP_MEDIA") != "1":
+        raise ToolError("Per pubblicare un'immagine il server deve essere raggiungibile da Internet in HTTPS.")
+    return base + media._public(row)["url"]
+
+
+def _social_bind(what):
+    """Prima dell'approvazione: si controlla tutto e si fissa la pagina, così parte solo quello che l'amministratore ha visto."""
+    def bind(ctx, a):
+        text = _social_text(a, social.INSTAGRAM_MAX if what == "instagram" else social.FACEBOOK_MAX, "Instagram" if what == "instagram" else "Facebook")
+        if what == "instagram" and len(re.findall(r"#\w+", text)) > social.INSTAGRAM_TAGS:
+            raise ToolError("Instagram accetta al massimo %d hashtag in una didascalia." % social.INSTAGRAM_TAGS)
+        image = _social_image(ctx, a, required=what == "instagram", jpeg=what == "instagram")
+        try:
+            page_id, name = social.target(ctx.con, ctx.tenant_id, what)
+        except connectors.ConnectorError as e:
+            raise ToolError(str(e))
+        if image:
+            _social_link(image)
+        out = {"testo": text, "_pagina": page_id, "_nome": name}
+        if image:
+            out["immagine"], out["_file"] = image["id"], image["original_name"]
+        return out
+    return bind
+
+
+def _social_summary(what):
+    def summary(a):
+        where = ("sul profilo Instagram %s" if what == "instagram" else "sulla pagina Facebook «%s»") % a.get("_nome", "")
+        picture = (" con l'immagine n. %s (%s)" % (a.get("immagine"), a.get("_file", ""))) if a.get("immagine") else ""
+        return "Pubblicare %s%s: %s" % (where, picture, str(a.get("testo")))
+    return summary
+
+
+def facebook_pubblica_post(ctx, a):
+    image = _social_image(ctx, a)
+    try:
+        return social.publish_facebook(ctx.con, ctx.tenant_id, _social_text(a, social.FACEBOOK_MAX, "Facebook"),
+                                       _social_link(image) if image else "", a.get("_pagina") or "")
+    except connectors.ConnectorError as e:
+        raise ToolError(str(e))
+
+
+def instagram_pubblica_post(ctx, a):
+    image = _social_image(ctx, a, required=True, jpeg=True)
+    try:
+        return social.publish_instagram(ctx.con, ctx.tenant_id, _social_text(a, social.INSTAGRAM_MAX, "Instagram"), _social_link(image), a.get("_pagina") or "")
+    except connectors.ConnectorError as e:
+        raise ToolError(str(e))
 
 
 def instagram_salva_post(ctx, a):
@@ -439,13 +525,13 @@ def _phone_ok(a):
         raise ToolError("«%s» non è un numero di telefono. Scrivilo in formato internazionale, per esempio +39 333 1234567." % str(a.get("numero"))[:40])
 
 
-def _tool(name, agent, desc, fn, effect="read", props=None, required=None, summary=None, job=None, check=None):
+def _tool(name, agent, desc, fn, effect="read", props=None, required=None, summary=None, job=None, check=None, bind=None):
     """`check`: controllo degli argomenti che si può fare subito, prima di chiedere un'approvazione. `job`: lo strumento può girare fuori dal server. {"package", "kind": "sync" | "async", "always": sempre come lavoro,
     "prepare": funzione che controlla gli argomenti e prepara il lavoro, "untrusted": la risposta è testo esterno}."""
     schema = {"type": "object", "properties": {k: {"type": t, "description": d} for k, (t, d) in (props or {}).items()},
               "required": required or []}
     return {"name": name, "agent": agent, "description": desc, "fn": fn, "effect": effect, "schema": schema,
-            "summary": summary or (lambda a: name), "job": job, "check": check}
+            "summary": summary or (lambda a: name), "job": job, "check": check, "bind": bind}
 
 
 S, I, B = "string", "integer", "boolean"
@@ -457,7 +543,7 @@ TOOLS = [
     _tool("email_invia", "email", "Invia una email. Richiede l'approvazione di un amministratore.", email_invia,
           effect="external", props={"a": (S, "Indirizzo del destinatario"), "oggetto": (S, "Oggetto"), "testo": (S, "Testo")},
           required=["a", "oggetto", "testo"],
-          summary=lambda a: "Inviare una email a %s, oggetto «%s»: %s" % (a.get("a"), a.get("oggetto"), str(a.get("testo"))[:300]),
+          summary=lambda a: "Inviare una email a %s, oggetto «%s»: %s" % (a.get("a"), a.get("oggetto"), str(a.get("testo"))),
           job={"package": "email", "kind": "sync"}, check=_email_ok),
     _tool("video_elenca_materiale", "video", "Elenca clip, immagini e audio dell'Archivio Media con il loro numero.", video_elenca_materiale),
     _tool("video_monta", "video", "Monta un video con clip e immagini dell'Archivio Media, nell'ordine dato, con musica facoltativa. "
@@ -518,7 +604,7 @@ TOOLS = [
     _tool("telegram_invia_messaggio", "telegram", "Invia un messaggio Telegram tramite il bot. Richiede approvazione.",
           telegram_invia_messaggio, effect="external", props={"testo": (S, "Testo"), "chat_id": (S, "Chat di destinazione, se diversa dalla predefinita")},
           required=["testo"], summary=lambda a: "Inviare su Telegram%s: %s" % (
-              (" alla chat %s" % a.get("chat_id")) if a.get("chat_id") else "", str(a.get("testo"))[:300])),
+              (" alla chat %s" % a.get("chat_id")) if a.get("chat_id") else "", str(a.get("testo")))),
     _tool("telegram_leggi_messaggi", "telegram", "Legge gli ultimi messaggi ricevuti dal bot Telegram.", telegram_leggi_messaggi,
           props={"quanti": (I, "Quanti messaggi, da 1 a 30")}),
     _tool("shopify_ordini_recenti", "shopify", "Elenca gli ultimi ordini del negozio Shopify.", shopify_ordini_recenti,
@@ -541,8 +627,18 @@ TOOLS = [
     _tool("whatsapp_invia_messaggio", "whatsapp", "Invia un messaggio WhatsApp. Richiede approvazione.",
           whatsapp_invia_messaggio, effect="external",
           props={"numero": (S, "Numero in formato internazionale"), "testo": (S, "Testo")}, required=["numero", "testo"],
-          summary=lambda a: "Inviare su WhatsApp al numero %s: %s" % (a.get("numero"), str(a.get("testo"))[:300]), check=_phone_ok),
-    _tool("instagram_salva_post", "instagram", "Salva un post Instagram come bozza. La pubblicazione è manuale.",
+          summary=lambda a: "Inviare su WhatsApp al numero %s: %s" % (a.get("numero"), str(a.get("testo"))), check=_phone_ok),
+    _tool("facebook_pubblica_post", "facebook", "Pubblica un post sulla pagina Facebook dell'azienda, con un'immagine facoltativa dell'Archivio Media. "
+          "Richiede l'approvazione di un amministratore.", facebook_pubblica_post, effect="external",
+          props={"testo": (S, "Testo del post"), "immagine": (I, "Numero di un'immagine dell'Archivio Media, facoltativo")}, required=["testo"],
+          bind=_social_bind("facebook"), summary=_social_summary("facebook")),
+    _tool("instagram_pubblica_post", "instagram", "Pubblica una foto con didascalia sul profilo Instagram dell'azienda. Serve un'immagine JPEG dell'Archivio Media. "
+          "Richiede l'approvazione di un amministratore.", instagram_pubblica_post, effect="external",
+          props={"testo": (S, "Didascalia, al massimo 2200 caratteri e 30 hashtag"), "immagine": (I, "Numero di un'immagine JPEG dell'Archivio Media")},
+          required=["testo"], bind=_social_bind("instagram"), summary=_social_summary("instagram")),
+    _tool("facebook_elenca_immagini", "facebook", "Elenca le immagini dell'Archivio Media con il loro numero, per sceglierne una da pubblicare.", social_elenca_immagini),
+    _tool("instagram_elenca_immagini", "instagram", "Elenca le immagini dell'Archivio Media con il loro numero, per sceglierne una da pubblicare.", social_elenca_immagini),
+    _tool("instagram_salva_post", "instagram", "Salva un post Instagram come bozza, senza pubblicarlo.",
           instagram_salva_post, effect="internal", props={"titolo": (S, "Titolo interno"), "testo": (S, "Testo del post")}, required=["testo"]),
     _tool("linkedin_salva_post", "linkedin", "Salva un post LinkedIn come bozza. La pubblicazione è manuale.",
           linkedin_salva_post, effect="internal", props={"titolo": (S, "Titolo interno"), "testo": (S, "Testo del post")}, required=["testo"]),

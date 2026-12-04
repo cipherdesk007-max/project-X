@@ -32,6 +32,19 @@ All'inizio il server è in **modalità demo**: risponde un modello finto a regol
 
 Prima di aggiornare un'installazione con dati veri, fai una copia di `data/salesforb.db`.
 
+## Novità della versione 31: Facebook e Instagram collegati davvero
+
+Gli agenti Facebook e Instagram non si fermano più alla bozza: preparano il post, un amministratore lo approva, e il post esce sulla pagina dell'azienda.
+
+- **Collegamento**: l'amministratore preme «Collega Facebook» (Centro di controllo → Collegamenti), dà il consenso su Facebook e torna in Alvea. Il server scambia il codice con un accesso di lunga durata, legge le pagine su cui quella persona può pubblicare e le salva cifrate tra i collegamenti dell'azienda. Con più pagine si sceglie quella da usare.
+- **Pubblicazione**: `facebook_pubblica_post` (testo, immagine facoltativa) e `instagram_pubblica_post` (immagine JPEG obbligatoria, didascalia fino a 2.200 caratteri e 30 hashtag). Sono azioni esterne: partono solo dopo l'approvazione, e solo sulla pagina che era scelta quando l'agente le ha chieste.
+- **Immagini**: Facebook e Instagram scaricano l'immagine da un indirizzo firmato e a tempo dell'Archivio Media; serve il server raggiungibile da Internet in HTTPS.
+- **Chi approva legge tutto**: il riassunto di un'azione da approvare ora mostra il testo intero (prima, per email, Telegram e WhatsApp, solo i primi 300 caratteri). Un testo troppo lungo per essere letto non diventa una richiesta.
+- **Sicurezza**: state monouso legato al browser, accessi mai nelle risposte né negli indirizzi delle richieste (vanno nell'intestazione, con `appsecret_proof`), accesso revocato segnato «da ricollegare», scollegando si tolgono i permessi anche presso Facebook.
+- Pannello del gestore: nuovo gruppo **Social** (ID e segreto dell'applicazione Meta, versione della Graph API). Console → «Prova dei servizi» controlla anche Meta.
+
+Provato con un Meta finto in locale (`tests/test_v24.py`, 18 prove; 25 difetti inseriti apposta, tutti scoperti), non con Facebook vero.
+
 ## Novità della versione 30: interfaccia, sito, email e agenti anche in inglese
 
 L'italiano resta la lingua di partenza. L'inglese è un dizionario (`i18n/en.json`: circa 1.400 voci e 250 modelli di frase) applicato ai testi nostri un attimo prima che escano: dal server (pagine del sito, risposte, errori, email) e nel browser (le scritte dell'interfaccia).
@@ -425,7 +438,7 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 ## Come può verificarlo una terza persona
 
 ```bash
-python3 -m unittest discover -s tests -v     # 267 prove, senza chiavi e senza Internet (13 chiedono FFmpeg e openssl, altrimenti alcune vengono saltate)
+python3 -m unittest discover -s tests -v     # 285 prove, senza chiavi e senza Internet (13 chiedono FFmpeg e openssl, altrimenti alcune vengono saltate)
 python3 manage.py verifica-registro          # ricalcola la catena di ogni azienda
 python3 strumenti/traduzioni.py en           # testi senza traduzione inglese: deve dire «mancano 0» su ogni riga
 ```

@@ -593,9 +593,9 @@
     2,
     4
    ],
-   "does": "Prepara post e didascalie per il profilo aziendale.",
-   "acts": "Solo bozze: la pubblicazione è manuale",
-   "ext": "La pubblicazione automatica non è ancora collegata",
+   "does": "Prepara post e didascalie per il profilo aziendale, e pubblica le foto.",
+   "acts": "Pubblica solo dopo approvazione",
+   "ext": "Profilo Instagram professionale collegato alla pagina Facebook",
    "station": "canale",
    "run": {
     "cloud": true,
@@ -603,7 +603,7 @@
    },
    "tries": [
     "Scrivi la didascalia per questa foto: ",
-    "Dammi dieci idee di post per questo mese",
+    "Pubblica su Instagram l'immagine 1: ",
     "Proponi gli hashtag per un post su: "
    ]
   },
@@ -1032,9 +1032,9 @@
     4,
     6
    ],
-   "does": "Prepara post, eventi e risposte ai commenti per la pagina aziendale.",
-   "acts": "Solo bozze: la pubblicazione è manuale",
-   "ext": "La pubblicazione automatica non è ancora collegata",
+   "does": "Prepara post, eventi e risposte ai commenti per la pagina aziendale, e pubblica i post.",
+   "acts": "Pubblica solo dopo approvazione",
+   "ext": "Pagina Facebook dell'azienda",
    "station": "canale",
    "run": {
     "cloud": true,
@@ -1042,7 +1042,7 @@
    },
    "tries": [
     "Scrivi un post per la pagina su: ",
-    "Prepara il testo di un evento per sabato",
+    "Pubblica su Facebook: ",
     "Rispondi a questo commento: "
    ]
   },

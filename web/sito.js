@@ -7,7 +7,7 @@
   var lang = document.documentElement.lang === "en" ? "en" : "it", app = lang === "en" ? "/app?lang=en" : "/app";
   var words = lang === "en" ? { signin: "Sign in", trial: " days of free trial, no card needed." } : { signin: "Accedi", trial: " giorni di prova gratuita, senza carta." };
   var home = window.location.pathname === "/" || window.location.pathname === "/en";  // le pagine legali si leggono anche dopo l'accesso
-  if (home && (token || /^#(registrati|reimposta-|pagamento-|crediti-|abbonamento$|google-|verifica-)/.test(hash))) {
+  if (home && (token || /^#(registrati|reimposta-|pagamento-|crediti-|abbonamento$|google-|social-|verifica-)/.test(hash))) {
     window.location.replace(app + hash);
     return;
   }

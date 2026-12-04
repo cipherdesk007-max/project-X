@@ -457,6 +457,14 @@ def service_check():
                         "nel formato giusto" if cid.endswith(".apps.googleusercontent.com") else "in un formato insolito (di solito finisce con .apps.googleusercontent.com)", google.redirect_uri())))
     else:
         out.append(("-", "Google: non configurato (ID client e segreto nel gruppo «Google»)."))
+    from server import social
+    if social.configured():
+        ok, said = social.check()
+        out.append(("OK" if ok else "ERRORE", ("Facebook e Instagram: Meta riconosce l'applicazione «%s» (Graph API %s). Indirizzo di ritorno da registrare nell'applicazione: %s. "
+                                               "Finché Meta non ha approvato i permessi, possono collegarsi solo le persone con un ruolo nell'applicazione." % (said, social.version(), social.redirect_uri()))
+                    if ok else "Facebook e Instagram: Meta non accetta ID e segreto dell'applicazione (%s)." % said))
+    else:
+        out.append(("-", "Facebook e Instagram: non configurati (ID e segreto dell'applicazione Meta nel gruppo «Social»)."))
     return out
 
 

@@ -857,8 +857,8 @@
     });
   }
   function tabCollegamenti() {
-    return Promise.all([api("GET", "/connectors"), api("GET", "/google")]).then(function (res) {
-      var out = res[0], nodes = [googlePanel(res[1])];
+    return Promise.all([api("GET", "/connectors"), api("GET", "/google"), api("GET", "/social")]).then(function (res) {
+      var out = res[0], nodes = [googlePanel(res[1]), socialPanel(res[2])];
       if (S.me.tenant.own_keys_only && !S.me.models.some(function (m) { return m.configured; })) {
         nodes.unshift(el("div", { class: "banner", text: "La tua azienda usa le proprie chiavi dei modelli: inseriscine almeno una qui sotto, alla voce «Chiavi API dei modelli», altrimenti gli agenti non possono rispondere." }));
       }
@@ -1039,6 +1039,44 @@
     return el("div", { class: "field" }, el("label", { for: id, text: label }), el("select", { id: id }, options.map(function (o) {
       return el("option", { value: o[0], selected: o[0] === current, text: o[1] });
     })));
+  }
+  var SOCIAL_RESULT = { ok: "Facebook collegato.", stato: "Collegamento non valido o già usato: riprova da qui.", scaduto: "Sono passati più di 10 minuti: riprova.",
+    browser: "Il collegamento va concluso nello stesso browser e allo stesso indirizzo in cui è iniziato.", negato: "Il consenso è stato negato su Facebook.",
+    scambio: "Facebook non ha accettato il codice: il gestore controlla ID, segreto e indirizzo di ritorno dell'applicazione Meta.",
+    permessi: "Facebook non ha concesso il permesso di leggere le pagine.", pagine: "Con questo account non gestisci nessuna pagina Facebook su cui pubblicare.",
+    cifratura: "Non è stato possibile salvare gli accessi cifrati: il gestore controlla la chiave di cifratura del server." };
+  function socialPanel(s) {
+    var err = el("p", { class: "error", role: "alert" }), flash = null, ready = s.connected && !s.broken && s.page_id;
+    if (S.socialFlash) {
+      flash = el("p", { class: S.socialFlash === "ok" ? "okmsg" : "error", role: "status", text: SOCIAL_RESULT[S.socialFlash] || "Collegamento non riuscito." });
+      S.socialFlash = "";
+    }
+    var head = el("h2", {}, "Facebook e Instagram ", el("span", { class: "chip " + (ready ? "done" : "wait"),
+      text: s.connected ? (s.broken ? "da ricollegare" : (s.page_id ? "collegato" : "scegli la pagina")) : "da collegare" }));
+    if (!s.configured) {
+      return el("div", { class: "panel", id: "socialPanel" }, head, flash,
+        el("p", { text: "Facebook e Instagram non sono ancora configurati sulla piattaforma. Il gestore crea un'applicazione su developers.facebook.com, scrive ID e segreto nel pannello (Impostazioni della piattaforma, gruppo «Social») e registra questo indirizzo di ritorno:" }),
+        el("p", { class: "mono", raw: s.redirect_uri }));
+    }
+    var go = el("button", { class: "btn primary", type: "button", id: "socialGo", text: s.connected ? "Ricollega" : "Collega Facebook", onclick: function () {
+      go.disabled = true;
+      api("POST", "/social/meta/start", {}).then(function (out) { window.location.href = out.url; })
+        .catch(function (e) { go.disabled = false; err.textContent = tx(e.message); });
+    } });
+    var pick = !s.connected ? null : el("div", { class: "field" }, el("label", { for: "socialPage", text: "Pagina su cui pubblicare" }),
+      el("select", { id: "socialPage", onchange: function () { var v = document.getElementById("socialPage").value; if (v) act(api("POST", "/social/meta/page", { page_id: v }), err); } },
+        s.page_id ? null : el("option", { value: "", text: "Scegli la pagina" }),
+        s.pages.map(function (p) { return el("option", { value: p.id, selected: p.id === s.page_id, raw: p.name + (p.instagram ? " · Instagram @" + p.instagram : "") }); })));
+    return el("div", { class: "panel", id: "socialPanel" }, head, flash,
+      s.connected ? el("p", { text: "Collegato da " + (s.user_name || "un amministratore") + ". I post escono solo dopo l'approvazione di un amministratore, sulla pagina scelta qui." })
+                  : el("p", { text: "Si apre la pagina di consenso di Facebook e poi torni qui. La password di Facebook non passa mai da Alvea." }),
+      s.broken ? el("p", { class: "error", text: s.broken }) : null,
+      s.storage_ok ? null : el("p", { class: "error", text: "Per collegare Facebook gli accessi devono essere cifrati: lo imposta il gestore sul server (vedi GUIDA)." }),
+      pick,
+      s.connected && s.page_id ? el("p", { class: "empty", raw: s.instagram ? tx("Instagram:") + " @" + s.instagram
+        : tx("A questa pagina non è collegato un profilo Instagram professionale: l'Agente Instagram resta alle bozze.") }) : null,
+      el("div", { class: "acts" }, go,
+        s.connected ? el("button", { class: "btn danger", type: "button", text: "Scollega", onclick: function () { act(api("DELETE", "/social/meta"), err); } }) : null), err);
   }
   function googlePanel(g) {
     var err = el("p", { class: "error", role: "alert" }), flash = null;
@@ -1513,7 +1551,8 @@
                 onclick: function () { var v = {}; v[f.key] = ""; send(v, render); } }) : null];
           }),
           g === "Modelli" ? el("p", { class: "empty", text: "Dopo aver salvato una chiave, nella Console del gestore premi «Prova dei modelli»: manda una domanda vera a ogni modello e gli fa usare uno strumento, come fanno gli agenti. Costa pochi token e dice subito se la chiave o il nome del modello sono sbagliati." }) : null,
-          g === "Ricerca web" || g === "Google" || g === "Pagamenti" ? el("p", { class: "empty", text: "Dopo aver salvato, nella Console del gestore premi «Prova dei servizi»: controlla con una chiamata vera, che non costa e non spedisce niente, che la chiave sia accettata." }) : null,
+          g === "Ricerca web" || g === "Google" || g === "Social" || g === "Pagamenti" ? el("p", { class: "empty", text: "Dopo aver salvato, nella Console del gestore premi «Prova dei servizi»: controlla con una chiamata vera, che non costa e non spedisce niente, che la chiave sia accettata." }) : null,
+          g === "Social" ? el("p", { class: "empty", text: "Nell'applicazione Meta aggiungi l'accesso con Facebook e registra come indirizzo di ritorno " + out.meta_redirect_uri + ". Permessi usati: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish. Finché Meta non li ha approvati, possono collegarsi solo le persone che hanno un ruolo nell'applicazione." }) : null,
           g === "Pagamenti" ? el("p", { class: "empty", text: "In Stripe crea un webhook verso " + out.webhook_url + " con gli eventi checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated e customer.subscription.deleted, e copia qui il suo segreto. Per la disdetta e il cambio carta attiva in Stripe il portale clienti. I prezzi sono abbonamenti mensili creati in Stripe, uno per pacchetto." }) : null,
           err, ok,
           el("div", { class: "acts" }, el("button", { class: "btn small primary", type: "submit", text: "Salva " + g.toLowerCase() }),
@@ -1579,6 +1618,11 @@
   var arrived = /^#google-([a-z]+)$/.exec(window.location.hash || "");
   if (arrived) {  // ritorno dal consenso di Google
     S.flash = arrived[1]; S.view = "centro"; S.tab = "collegamenti";
+    try { window.history.replaceState(null, "", window.location.pathname); } catch (e) { /* resta l'ancora */ }
+  }
+  var back = /^#social-([a-z]+)$/.exec(window.location.hash || "");
+  if (back) {  // ritorno dal consenso di Facebook
+    S.socialFlash = back[1]; S.view = "centro"; S.tab = "collegamenti";
     try { window.history.replaceState(null, "", window.location.pathname); } catch (e) { /* resta l'ancora */ }
   }
   var verified = /^#verifica-(ok|errore)$/.exec(window.location.hash || "");

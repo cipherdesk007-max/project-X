@@ -72,6 +72,15 @@ class Servizi(BaseHTTPRequestHandler):
             return self._out({"web": {"results": [{"title": "Risultato Brave", "url": "https://esempio.it/brave", "description": "trovato con Brave"}]}})
         if path == "/search":
             return self._out({"results": [{"title": "Risultato SearXNG", "url": "https://esempio.it/searx", "content": "trovato con SearXNG"}]})
+        if path.startswith("/meta/"):  # la Graph API di Meta, quanto basta: scambio del codice, pagine, nome dell'applicazione
+            what = path.split("/", 3)[3]
+            if what == "oauth/access_token":
+                return self._out({"access_token": "accesso-meta-utente", "expires_in": 3600})
+            if what == "me/accounts":
+                return self._out({"data": [{"id": "111", "name": "Pagina di prova", "access_token": "accesso-meta-pagina", "tasks": ["CREATE_CONTENT"]}]})
+            if what == "me":
+                return self._out({"name": "Gestore di prova"})
+            return self._out({"name": "Applicazione di prova"})
         if path == "/v1/account":
             return self._out({"id": "acct_prova", "settings": {"dashboard": {"display_name": "Conto di prova"}}})
         if path.startswith("/v1/prices/"):
@@ -89,6 +98,8 @@ class Servizi(BaseHTTPRequestHandler):
             return self._out({"id": "cs_prova_1", "url": "http://127.0.0.1:%d/paga/cs_prova_1" % self.server.server_address[1]})
         if path == "/token":
             return self._out({"access_token": "accesso-finto", "refresh_token": "rinnovo-finto", "expires_in": 3600})
+        if path.startswith("/meta/") and path.endswith("/feed"):
+            return self._out({"id": "111_1"})
         self._out({"error": {"message": "sconosciuto"}}, 404)
 
 
@@ -293,7 +304,8 @@ class Prova:
         self.env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT")}
         self.env.update({"PYTHONIOENCODING": "utf-8", "SSL_CERT_FILE": cert, "ANTHROPIC_BASE_URL": self.llm_url, "OPENAI_BASE_URL": self.llm_url + "/v1",
                          "STRIPE_API_BASE": self.services_url, "BRAVE_API_BASE": self.services_url, "GOOGLE_TOKEN_URL": self.services_url + "/token",
-                         "GOOGLE_AUTH_URL": self.services_url + "/auth"})
+                         "GOOGLE_AUTH_URL": self.services_url + "/auth",
+                         "META_GRAPH_BASE": self.services_url + "/meta", "META_DIALOG_BASE": self.services_url + "/meta"})
         code, out = self.manage("init", "--email", "gestore@prova.it", "--nome", "Gestore", "--password", PW)
         env_file = self.copy / ".env"
         text = env_file.read_text(encoding="utf-8")
@@ -485,6 +497,34 @@ class Prova:
         _, state, _ = self.http("GET", "/api/google", token=self.admin)
         self.step("l'azienda risulta collegata a Google", isinstance(state, dict) and state.get("connected") is True, state)
 
+    def social(self):
+        self.title("Facebook e Instagram")
+        status, out, _ = self.http("POST", "/api/social/meta/start", {}, self.admin)
+        self.step("Facebook prima: dice che non è configurato e in quale gruppo del pannello si scrive", status == 400 and "gruppo «Social»" in str(out) and ".env" not in str(out), (status, out))
+        self.save(META_APP_ID="123456789012345", META_APP_SECRET="segreto-meta-pannello", META_GRAPH_VERSION="v27.0")
+        status, out, heads = self.http("POST", "/api/social/meta/start", {}, self.admin)
+        url = out.get("url", "") if isinstance(out, dict) else ""
+        query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        self.step("Facebook dopo: il consenso porta l'ID dell'applicazione e la versione scritti nel pannello, e l'indirizzo di ritorno di questo server",
+                  status == 200 and "/v27.0/dialog/oauth" in url and query.get("client_id") == "123456789012345" and query.get("redirect_uri") == self.base + "/api/social/meta/callback", (status, out))
+        cookie = (heads.get("Set-Cookie") or "").split(";")[0]
+        status, _, heads = self.http("GET", "/api/social/meta/callback?" + urllib.parse.urlencode({"state": query.get("state", ""), "code": "codice-finto"}), cookie=cookie)
+        exchange = next((s for s in SEEN["servizi"] if s["path"] == "/meta/v27.0/oauth/access_token" and s["query"].get("code") == "codice-finto"), {})
+        self.step("al ritorno il server scambia il codice usando il segreto scritto nel pannello", status == 302 and heads.get("Location") == "/#social-ok"
+                  and exchange.get("query", {}).get("client_secret") == "segreto-meta-pannello", (status, heads.get("Location"), exchange.get("query")))
+        _, state, _ = self.http("GET", "/api/social", token=self.admin)
+        self.step("l'azienda risulta collegata alla sua pagina, e gli accessi non compaiono nella risposta",
+                  isinstance(state, dict) and state.get("page_name") == "Pagina di prova" and "accesso-meta" not in json.dumps(state), state)
+        status, reply, out = self.chat(self.admin, "pubblica su facebook: prova dal pannello", "claude", "facebook")
+        waiting = (out.get("events") or [{}])[0].get("approval_id") if isinstance(out, dict) else None
+        sent = [s for s in SEEN["servizi"] if s["path"].endswith("/feed")]
+        self.step("l'agente chiede di pubblicare: nasce una richiesta e a Facebook non arriva ancora niente", bool(waiting) and not sent, (status, reply, out))
+        status, done, _ = self.http("POST", "/api/approvals/%s/approve" % waiting, {}, self.admin)
+        sent = [s for s in SEEN["servizi"] if s["path"] == "/meta/v27.0/111/feed"]
+        self.step("dopo l'approvazione il post arriva a Facebook con l'accesso della pagina, sulla versione scritta nel pannello",
+                  status == 200 and isinstance(done, dict) and done.get("status") == "executed" and len(sent) == 1 and sent[0]["form"].get("message") == "prova dal pannello"
+                  and sent[0]["auth"] == "Bearer accesso-meta-pagina", (status, done, sent))
+
     def registrazione(self):
         self.title("Registrazione")
         self.save(SFB_REGISTRATION="0")
@@ -673,7 +713,7 @@ class Prova:
     def run(self):
         try:
             self.prepare()
-            for part in (self.pannello, self.modelli, self.posta, self.ricerca, self.google, self.registrazione, self.azienda, self.prezzi_e_pagamenti, self.crediti, self.prezzi_fissi, self.riavvio):
+            for part in (self.pannello, self.modelli, self.posta, self.ricerca, self.google, self.social, self.registrazione, self.azienda, self.prezzi_e_pagamenti, self.crediti, self.prezzi_fissi, self.riavvio):
                 try:
                     part()
                 except Exception as e:  # un passaggio che si rompe non deve nascondere gli altri

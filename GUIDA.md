@@ -111,7 +111,7 @@ Entra come gestore: sotto l'elenco delle aziende c'è **Impostazioni della piatt
 
 - **Modelli**: le chiavi di Claude, Kimi e ChatGPT, oppure l'indirizzo di Ollama.
 - **Posta**: server, porta, utente e password della casella che manda le email di conferma e di recupero password. Il pulsante **Manda un'email di prova** la spedisce al tuo indirizzo: se non arriva, leggi l'errore lì sotto.
-- **Ricerca**, **Google**, **Registrazione** (aperta o chiusa, giorni di prova gratuita).
+- **Ricerca web**, **Google**, **Social** (Facebook e Instagram, qui sotto), **Registrazione** (aperta o chiusa, giorni di prova gratuita).
 - **Pagamenti**: le chiavi di Stripe (qui sotto).
 
 **Come sapere che funziona, dopo aver scritto una chiave.** Sempre da gestore, nella **Console** ci sono due pulsanti fatti per questo:
@@ -122,6 +122,17 @@ Entra come gestore: sotto l'elenco delle aziende c'è **Impostazioni della piatt
 Due cose su **Kimi**: il modello di partenza (`kimi-k3`) ragiona sempre prima di rispondere e, se non gli dici niente, al massimo: risposte migliori ma più lente e più care. Nel gruppo Modelli puoi scrivere `low` nel campo «Kimi: quanto ragiona» per i lavori d'ufficio, e alzare i **secondi di attesa** se un modello ti risponde spesso «non ha risposto entro 120 secondi».
 
 Quello che salvi vale subito, senza riavviare, e vale più del file `.env`. Chiavi e password non vengono mai rimostrate: vedi solo «impostata». Nel file `.env` restano obbligatorie solo le righe del punto 3 (indirizzo, HTTPS, `SFB_SECRET_KEY`): senza `SFB_SECRET_KEY` il pannello rifiuta di salvare chiavi e password.
+
+### Facebook e Instagram
+
+Gli agenti Facebook e Instagram possono pubblicare sulla pagina dell'azienda, ma **solo dopo che un amministratore ha approvato il post**. Senza questa configurazione restano alle bozze.
+
+1. Su [developers.facebook.com](https://developers.facebook.com) crea un'applicazione di tipo «Business» e aggiungi l'accesso con Facebook.
+2. Come indirizzo di ritorno registra quello che il pannello ti mostra nel gruppo **Social** (è `https://<il tuo dominio>/api/social/meta/callback`).
+3. Nel pannello, gruppo **Social**: scrivi ID e segreto dell'applicazione. La versione della Graph API puoi lasciarla vuota (vale `v26.0`).
+4. Console → **Prova dei servizi**: deve dire che Meta riconosce l'applicazione.
+
+Finché Meta non ha approvato i permessi (`pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`), possono collegarsi solo le persone che hanno un ruolo nell'applicazione: per i clienti serve la revisione dell'app da parte di Meta. L'azienda collega la sua pagina da **Centro di controllo → Collegamenti → Facebook e Instagram**; per Instagram serve un profilo professionale legato a quella pagina e un'immagine JPEG dell'Archivio Media.
 
 ### Come farti pagare con la carta (Stripe)
 
@@ -269,4 +280,5 @@ python3 -m server             # poi apri http://127.0.0.1:8787
 - Collegamento locale per Ascolto, Voce, WhatsApp e Ricerca sul computer del cliente: il launcher li verifica soltanto.
 - Inglese da far rileggere a una persona madrelingua; le pagine legali in inglese sono una traduzione di cortesia (fa fede l'italiano).
 - Fatture: Stripe incassa e manda la ricevuta, ma la fattura elettronica italiana (SDI) la fai ancora tu o il commercialista.
-- Prove con servizi veri: fin qui modelli, Google, posta, Telegram, WhatsApp e Shopify sono stati provati solo con servizi finti.
+- Prove con servizi veri: fin qui modelli, Google, posta, Telegram, WhatsApp, Shopify, Facebook e Instagram sono stati provati solo con servizi finti.
+- LinkedIn: l'agente prepara le bozze, non pubblica.

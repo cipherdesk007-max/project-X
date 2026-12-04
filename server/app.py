@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (agents, audit, auth, billing, catalog, config, connectors, console, credits, db, fake_llm, google, i18n, legal, llm, local, media, memory, news, office, ops,
-               pricing, registration, scheduler, settings, site, team, twofactor)
+               pricing, registration, scheduler, settings, site, social, team, twofactor)
 from .errors import ApiError
 
 MAX_BODY = 1000000
@@ -214,7 +214,9 @@ def _agent_status(con, tenant):
             out[a] = "Google Calendar" if "calendario" in granted else "Calendario interno"
         elif a == "chatgpt":
             out[a] = "Collegato" if llm.configured("chatgpt", keys, shared) else "Da collegare"
-        elif a in ("marketing", "instagram", "linkedin", "voce", "ascolto", "contenuti"):
+        elif a in ("facebook", "instagram"):  # senza la pagina collegata l'agente lavora lo stesso, ma si ferma alla bozza
+            out[a] = "Collegato" if social.has(con, tid, a) else "Solo bozze"
+        elif a in ("marketing", "linkedin", "voce", "ascolto", "contenuti"):
             out[a] = "Solo bozze"
         else:
             out[a] = "Pronto"
@@ -374,6 +376,51 @@ def r_google_callback(q):
 def r_google_disconnect(q):
     google.disconnect(q.con, q.tenant["id"])
     audit.record(q.con, q.tenant["id"], q.user["id"], "google_scollegato", {})
+    return {"ok": True}
+
+
+SOCIAL_COOKIE = "sfb_social"
+
+
+def _social_cookie(value, max_age):
+    secure = "; Secure" if google.public_url().startswith("https://") else ""
+    return "%s=%s; Path=/api/social; Max-Age=%d; HttpOnly; SameSite=Lax%s" % (SOCIAL_COOKIE, value, max_age, secure)
+
+
+def r_social(q):
+    return social.status(q.con, q.tenant["id"])
+
+
+def r_social_start(q):
+    try:
+        url, browser = social.start(q.con, q.tenant["id"], q.user["id"])
+    except connectors.ConnectorError as e:
+        raise ApiError(400, str(e))
+    audit.record(q.con, q.tenant["id"], q.user["id"], "social_collegamento_avviato", {})
+    return Raw(200, [("Set-Cookie", _social_cookie(browser, social.STATE_SECONDS))], {"url": url})
+
+
+def r_social_callback(q):
+    """Arrivo dal consenso di Facebook. Non c'è il token dell'app: l'identità viene dallo state monouso e dal cookie."""
+    one = lambda k: (q.query.get(k) or [""])[0]  # noqa: E731
+    result, tenant_id, user_id = social.finish(q.con, one("state"), one("code"), one("error"), q.cookies.get(SOCIAL_COOKIE))
+    if tenant_id is not None:
+        audit.record(q.con, tenant_id, user_id, "social_collegato" if result == "ok" else "social_collegamento_fallito", {"esito": result})
+    return Raw(302, [("Location", "/#social-" + result), ("Set-Cookie", _social_cookie("", 0))])
+
+
+def r_social_page(q):
+    try:
+        out = social.choose(q.con, q.tenant["id"], str(q.body.get("page_id") or "")[:40])
+    except connectors.ConnectorError as e:
+        raise ApiError(400, str(e))
+    audit.record(q.con, q.tenant["id"], q.user["id"], "social_pagina_scelta", {"pagina": out["page_id"]})
+    return out
+
+
+def r_social_disconnect(q):
+    social.disconnect(q.con, q.tenant["id"])
+    audit.record(q.con, q.tenant["id"], q.user["id"], "social_scollegato", {})
     return {"ok": True}
 
 
@@ -770,6 +817,11 @@ ROUTES = [(m, re.compile("^" + p + "$"), level, fn) for m, p, level, fn in [
     ("POST", "/api/google/start", "admin", r_google_start),
     ("GET", "/api/google/callback", "public", r_google_callback),
     ("DELETE", "/api/google", "admin", r_google_disconnect),
+    ("GET", "/api/social", "admin", r_social),
+    ("POST", "/api/social/meta/start", "admin", r_social_start),
+    ("GET", "/api/social/meta/callback", "public", r_social_callback),
+    ("POST", "/api/social/meta/page", "admin", r_social_page),
+    ("DELETE", "/api/social/meta", "admin", r_social_disconnect),
     ("GET", "/api/admin/tenants", "super", r_admin_tenants),
     ("POST", "/api/admin/tenants", "super", r_admin_tenant_create),
     ("POST", r"/api/admin/tenants/(\d+)", "super", r_admin_tenant_update),
