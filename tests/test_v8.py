@@ -12,7 +12,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from base import Base
+from base import ATTESA_SPEGNIMENTO, Base
 from server import billing, config, db, registration, settings
 
 STRIPE = {"posts": [], "status": 200}
@@ -50,11 +50,12 @@ class V8(Base):
     def setUpClass(cls):
         super().setUpClass()
         cls.stripe = ThreadingHTTPServer(("127.0.0.1", 0), FakeStripe)
-        threading.Thread(target=cls.stripe.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.stripe.serve_forever, kwargs={"poll_interval": ATTESA_SPEGNIMENTO}, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):
         cls.stripe.shutdown()
+        cls.stripe.server_close()
         super().tearDownClass()
 
     def setUp(self):

@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import socket
 import unittest
 import urllib.parse
@@ -64,6 +65,10 @@ class Sicurezza(Base):
                 continue  # farebbe uscire chi sta provando
             for who, token in (("nessuno", None), ("operatore", member), ("amministratore", admin)):
                 status = self.req(method, path, {} if method != "GET" else None, token)[0]
+                if status == 503 and path.startswith("/api/launcher/packages/") and not shutil.which("openssl"):
+                    with self.subTest(rotta="%s %s" % (method, path), chi=who):  # si salta solo questa rotta: le altre si controllano lo stesso
+                        self.skipTest("manca openssl: senza la firma dei pacchetti il server risponde 503 su %s" % path)
+                    continue
                 allowed = level == "public" or (who != "nessuno" and level in ("any", "user")) or (who == "amministratore" and level == "admin")
                 if status >= 500 or (not allowed and status not in (401, 403)):
                     wrong.append((method, path, level, who, status))

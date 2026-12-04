@@ -131,10 +131,10 @@ class DuePassaggi(Base):
         self.assertEqual(self.enter(email, self.code(secret))[0], 429, "fermo anche con il codice giusto: provare a caso non conviene")
         auth.reset_fails()
         self.assertEqual(self.enter(email, self.code(secret))[0], 200)
-        u = dict(db.connect().execute("SELECT * FROM users WHERE email=?", (email,)).fetchone())
-        self.later()
         con = db.connect()
         self.addCleanup(con.close)
+        u = dict(con.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone())
+        self.later()
         self.assertEqual((twofactor._accept(con, u, self.code(secret)), twofactor._accept(con, u, self.code(secret))), ("app", None), "due accessi nello stesso istante con lo stesso codice: ne passa uno")
 
     def test_una_sessione_rubata_non_basta_per_toglierli_o_metterli(self):

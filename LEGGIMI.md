@@ -32,6 +32,14 @@ All'inizio il server è in **modalità demo**: risponde un modello finto a regol
 
 Prima di aggiornare un'installazione con dati veri, fai una copia di `data/salesforb.db`.
 
+## Novità: prove in due giri (fase 4)
+
+- **Giro veloce e giro lento.** Le prove sono le stesse, e `python3 -m unittest discover -s tests` le lancia tutte come prima (337). Le 9 che lanciano FFmpeg per creare, montare o codificare video portano il segno `@lenta("motivo")` (in `tests/base.py`) e `strumenti/prove.py` le tiene da parte: `python3 strumenti/prove.py veloci` lancia le altre 328, che non chiedono FFmpeg né Internet (dove FFmpeg c'è, 11 lo usano se lo trovano: misurano la durata di un audio, estraggono l'audio da un video, creano una clip di prova; circa un secondo in tutto, e senza FFmpeg passano lo stesso); `lente` lancia le 9; `elenco` le mostra con il loro motivo. Sono lenti i montaggi veri, la verifica del computer e le prove che collegano un launcher vero: collegandolo, la verifica del pacchetto video codifica due secondi di video 1080×1920 se trova FFmpeg. La divisione è scritta nelle prove: non dipende da cosa è installato sulla macchina.
+- **Su GitHub.** Il giro «Prove» lancia le veloci a ogni modifica (Python 3.11). Il giro nuovo «Prove lente» lancia le lente con FFmpeg installato, su Python 3.11 e 3.13: a mano, ogni lunedì e quando cambiano video, launcher e pacchetti. A mano e il lunedì lancia anche tutte le prove con Python 3.13, quello del server, che devono finire senza prove saltate e senza ResourceWarning. Nei due giri una prova saltata conta come un errore (`--senza-saltate`): lì FFmpeg, openssl e cryptography ci sono, e una prova saltata sarebbe una prova che non gira più.
+- **Più svelte.** I server avviati dalle prove si spengono in 0,05 secondi invece di 0,5 (`ATTESA_SPEGNIMENTO` in `tests/base.py`; il server installato non cambia). Su una macchina a 2 core tutte le prove passano da 142 a 81 secondi, il giro veloce da 122 a 63, quello lento da 23 a 20.
+- **Connessioni chiuse.** I comandi di `manage.py` chiudono la connessione al database. Prima la lasciavano aperta e, con Python 3.13, le prove davano 13 avvisi «unclosed database»; ora nessuno.
+- **Senza openssl** le prove che ne hanno bisogno si saltano dicendo perché, come già facevano quelle senza FFmpeg o senza il pacchetto cryptography. Prima, senza openssl, 8 prove fallivano e una aspettava un minuto un lavoro che non poteva arrivare.
+
 ## Novità: voce, trascrizione, immagini e video (fase 2 del gateway)
 
 Voce, trascrizione, immagini e video passano dal gateway come il testo: gli agenti chiamano un alias del registro dei modelli e il gestore decide dal pannello chi lo serve. Come si aggiunge un fornitore e come si usa il tetto in euro, in parole semplici: GUIDA, «Voce, trascrizione, immagini e video» e «Tetto di spesa in euro». Tutto è provato con fornitori finti in locale, **non con servizi veri**.
@@ -473,14 +481,20 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 - **Stripe vero non è stato usato**: creazione del pagamento e avvisi sono provati con uno Stripe finto e con firme calcolate secondo la documentazione. Prima di incassare va fatto un giro con le chiavi di prova di Stripe.
 - **L'inglese non è stato riletto da una persona madrelingua**, e le pagine legali in inglese sono una traduzione di cortesia: fa fede l'italiano. Con un modello vero non è stato provato che l'agente risponda davvero in inglese (con quello finto si controlla solo che l'istruzione ci sia).
 - La prova di carico (`strumenti/prova_carico.py`) è stata fatta su una macchina di prova, non sul server vero. SQLite regge bene decine di aziende, non migliaia di utenti contemporanei.
+- **I giri di GitHub «Prove» e «Prove lente»**, come sono dalla fase 4, sono stati controllati solo come file (YAML che si legge, percorsi e comandi che esistono, stesse azioni degli altri giri): non sono ancora stati visti girare su GitHub. I tempi delle prove sono misurati su una macchina a 2 core, non su quelle di GitHub.
 
 ## Come può verificarlo una terza persona
 
 ```bash
-python3 -m unittest discover -s tests -v     # 317 prove, senza chiavi e senza Internet (11 chiedono FFmpeg o openssl: se mancano vengono saltate; 2 del gateway chiedono il pacchetto cryptography)
+python3 -m unittest discover -s tests -v     # tutte le 337 prove, senza chiavi e senza Internet (circa 80 secondi su 2 core)
+python3 strumenti/prove.py veloci            # il giro di ogni modifica: 328 prove, non serve FFmpeg (circa un minuto)
+python3 strumenti/prove.py lente             # il giro lento: le 9 prove che lanciano FFmpeg (circa 20 secondi)
+python3 strumenti/prove.py elenco            # le prove lente, ciascuna con il suo motivo
 python3 manage.py verifica-registro          # ricalcola la catena di ogni azienda
 python3 strumenti/traduzioni.py en           # testi senza traduzione inglese: deve dire «mancano 0» su ogni riga
 ```
+
+Se manca qualcosa, le prove che ne hanno bisogno si saltano e scrivono perché: senza FFmpeg 4 (tutte del giro lento), senza openssl 16 (e, dentro `test_v16`, la sola rotta che consegna i pacchetti firmati), senza il pacchetto cryptography 7. Nessuna fallisce per questo.
 
 Che con il gateway i quattro modelli di sempre mandino le stesse richieste di prima si controlla anche sul codice di prima: si copia la prova nel commit che precede il gateway (25cad45) e se ne stampano le impronte, che devono essere quelle scritte in `RICHIESTE_DI_PRIMA` dentro `tests/test_v25.py`:
 
@@ -535,5 +549,6 @@ packages/email      posta dal computer        packages/modello     modello local
 launcher/           il programma per il computer del cliente (lo stesso che il sito fa scaricare)
 web/app.js          schermata                 web/office.js        stanza, postazioni, personaggi
 web/vendor/mini3d.js motore 3D locale (WebGL) storage/             file delle aziende (creata al primo caricamento)
-tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v26.py)
+tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v27.py)
+strumenti/prove.py  giro veloce e giro lento delle prove; «elenco» mostra le lente con il motivo
 ```

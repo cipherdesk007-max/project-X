@@ -23,7 +23,7 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from base import Base
+from base import Base, lenta
 
 from server import agents, config, db, gateway, llm, local, media, mediacalls, registry, tools
 
@@ -523,6 +523,7 @@ class Media(Base):
         mediacalls.tick(now=self.now)
         self.assertEqual(self.job(job_id)["status"], "fatto", self.job(job_id)["error"])
 
+    @lenta("FFmpeg: crea una clip vera e la monta sul server con il Video Editor")
     @unittest.skipUnless(FFMPEG, "serve FFmpeg per montare la clip")
     def test_clip_fal_dall_invio_al_montaggio_del_video_editor(self):
         f = self.fake()

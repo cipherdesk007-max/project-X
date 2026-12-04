@@ -4,7 +4,7 @@ import os
 import re
 import unittest
 
-from base import Base, PW
+from base import Base, PW, serve_openssl
 from server import agents, catalog, db, tools
 
 
@@ -81,6 +81,7 @@ class Sito(Base):
         self.assertNotIn("eval(", js)
         self.assertNotIn("innerHTML", js)
 
+    @serve_openssl("senza la firma dei pacchetti il server non ha la chiave pubblica da dare al launcher")
     def test_launcher_gia_pronto_per_sistema(self):
         from server import local
         self.assertTrue(self.call("GET", "/api/launcher/catalog")[1]["public_key"], "il programma scaricato da solo prende la chiave dal server")

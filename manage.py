@@ -15,6 +15,7 @@ import secrets
 import shutil
 import sys
 import urllib.parse
+from contextlib import closing
 
 from server import audit, catalog, config, db, ops
 from server.errors import ApiError
@@ -42,6 +43,7 @@ def _ensure_env():
 
 
 def _con():
+    """Database pronto per un comando. Chi la apre la chiude: `with closing(_con()) as con:` (`with con:` di sqlite3 non chiude)."""
     config.load_env()
     con = db.connect()
     db.init(con)
@@ -50,36 +52,36 @@ def _con():
 
 def cmd_init(args):
     _ensure_env()
-    con = _con()
-    if con.execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone():
-        if not args.se_manca:
-            print("Il gestore della piattaforma esiste già.")
-        return 0
-    print("Creo il gestore della piattaforma: è l'utente che crea le aziende e assegna i pacchetti.")
-    email = args.email or input("Email del gestore: ")
-    password = args.password or getpass.getpass("Password (almeno 10 caratteri): ")
-    ops.create_user(con, None, email, args.nome or "Gestore", "superadmin", password)
+    with closing(_con()) as con:
+        if con.execute("SELECT 1 FROM users WHERE role='superadmin'").fetchone():
+            if not args.se_manca:
+                print("Il gestore della piattaforma esiste già.")
+            return 0
+        print("Creo il gestore della piattaforma: è l'utente che crea le aziende e assegna i pacchetti.")
+        email = args.email or input("Email del gestore: ")
+        password = args.password or getpass.getpass("Password (almeno 10 caratteri): ")
+        ops.create_user(con, None, email, args.nome or "Gestore", "superadmin", password)
     print("Gestore creato: %s" % email.strip().lower())
     return 0
 
 
 def cmd_demo(args):
-    con = _con()
-    print("Aziende di prova (segna le password: non vengono salvate in chiaro da nessuna parte):")
-    for pkg in catalog.load()["packages"]:
-        email, password = "%s@demo.local" % pkg["id"], secrets.token_urlsafe(9)
-        try:
-            ops.create_tenant(con, "Demo " + pkg["name"], pkg["id"], email, "Admin " + pkg["name"], password)
-            print("  pacchetto %-9s  email: %-22s password: %s" % (pkg["name"], email, password))
-        except ApiError as e:
-            print("  pacchetto %-9s  saltato: %s" % (pkg["name"], e.message))
+    with closing(_con()) as con:
+        print("Aziende di prova (segna le password: non vengono salvate in chiaro da nessuna parte):")
+        for pkg in catalog.load()["packages"]:
+            email, password = "%s@demo.local" % pkg["id"], secrets.token_urlsafe(9)
+            try:
+                ops.create_tenant(con, "Demo " + pkg["name"], pkg["id"], email, "Admin " + pkg["name"], password)
+                print("  pacchetto %-9s  email: %-22s password: %s" % (pkg["name"], email, password))
+            except ApiError as e:
+                print("  pacchetto %-9s  saltato: %s" % (pkg["name"], e.message))
     return 0
 
 
 def cmd_aziende(args):
-    con = _con()
-    for t in con.execute("SELECT * FROM tenants ORDER BY id"):
-        print("%3d  %-30s pacchetto: %-9s %s" % (t["id"], t["name"], t["package_id"], "attiva" if t["active"] else "sospesa"))
+    with closing(_con()) as con:
+        for t in con.execute("SELECT * FROM tenants ORDER BY id"):
+            print("%3d  %-30s pacchetto: %-9s %s" % (t["id"], t["name"], t["package_id"], "attiva" if t["active"] else "sospesa"))
     return 0
 
 
@@ -87,7 +89,8 @@ def cmd_togli_due_passaggi(args):
     from server import twofactor
     from server.errors import ApiError
     try:
-        had = twofactor.reset(_con(), args.email)
+        with closing(_con()) as con:
+            had = twofactor.reset(con, args.email)
     except ApiError as e:
         print(e.message)
         return 1
@@ -99,13 +102,13 @@ def cmd_togli_due_passaggi(args):
 def cmd_esporta(args):
     from server import tenantdata
     from server.errors import ApiError
-    con = _con()
-    try:
-        tenant = tenantdata.find(con, args.azienda)
-    except ApiError as e:
-        print(e.message)
-        return 1
-    out = tenantdata.export(con, tenant, args.file)
+    with closing(_con()) as con:
+        try:
+            tenant = tenantdata.find(con, args.azienda)
+        except ApiError as e:
+            print(e.message)
+            return 1
+        out = tenantdata.export(con, tenant, args.file)
     print("Esportata «%s» in %s: %d righe in %d tabelle, %d file." % (tenant["name"], args.file, sum(out["tabelle"].values()), len(out["tabelle"]), out["file"]))
     print("L'archivio contiene dati dei clienti: consegnalo in modo sicuro e poi cancellalo dal server.")
     return 0
@@ -114,54 +117,55 @@ def cmd_esporta(args):
 def cmd_cancella(args):
     from server import tenantdata
     from server.errors import ApiError
-    con = _con()
-    try:
-        tenant = tenantdata.find(con, args.azienda)
-    except ApiError as e:
-        print(e.message)
-        return 1
-    if args.conferma != tenant["name"]:
-        print("Per cancellare «%s» (numero %d) serve il suo nome esatto: --conferma \"%s\"" % (tenant["name"], tenant["id"], tenant["name"]))
-        return 1
-    if tenant.get("stripe_subscription"):
-        print("«%s» ha un abbonamento con carta ancora attivo: disdicilo prima su Stripe, altrimenti continuerebbe a pagare." % tenant["name"])
-        return 1
-    if not args.copia and not args.senza_copia:
-        print("Indica dove salvare una copia dei dati prima di cancellarli (--copia archivio.zip), oppure --senza-copia se non serve.")
-        return 1
-    if args.copia:
-        out = tenantdata.export(con, tenant, args.copia)
-        print("Copia dei dati in %s: %d righe, %d file." % (args.copia, sum(out["tabelle"].values()), out["file"]))
-    users = [r[0] for r in con.execute("SELECT id FROM users WHERE tenant_id=?", (tenant["id"],))]
-    removed = tenantdata.erase(con, tenant)
-    left = tenantdata.leftovers(con, tenant["id"], users)
-    print("Cancellata «%s»: %d righe tolte (%s) e i suoi file." % (tenant["name"], sum(removed.values()), ", ".join("%s %d" % kv for kv in sorted(removed.items()))))
-    if left:
-        print("ATTENZIONE: è rimasto qualcosa: %s" % left)
-        return 1
-    print("Nel database e tra i file non è rimasto niente. Le copie di sicurezza delle ultime notti la contengono ancora: spariscono da sole entro 14 giorni.")
-    return 0
+    with closing(_con()) as con:
+        try:
+            tenant = tenantdata.find(con, args.azienda)
+        except ApiError as e:
+            print(e.message)
+            return 1
+        if args.conferma != tenant["name"]:
+            print("Per cancellare «%s» (numero %d) serve il suo nome esatto: --conferma \"%s\"" % (tenant["name"], tenant["id"], tenant["name"]))
+            return 1
+        if tenant.get("stripe_subscription"):
+            print("«%s» ha un abbonamento con carta ancora attivo: disdicilo prima su Stripe, altrimenti continuerebbe a pagare." % tenant["name"])
+            return 1
+        if not args.copia and not args.senza_copia:
+            print("Indica dove salvare una copia dei dati prima di cancellarli (--copia archivio.zip), oppure --senza-copia se non serve.")
+            return 1
+        if args.copia:
+            out = tenantdata.export(con, tenant, args.copia)
+            print("Copia dei dati in %s: %d righe, %d file." % (args.copia, sum(out["tabelle"].values()), out["file"]))
+        users = [r[0] for r in con.execute("SELECT id FROM users WHERE tenant_id=?", (tenant["id"],))]
+        removed = tenantdata.erase(con, tenant)
+        left = tenantdata.leftovers(con, tenant["id"], users)
+        print("Cancellata «%s»: %d righe tolte (%s) e i suoi file." % (tenant["name"], sum(removed.values()), ", ".join("%s %d" % kv for kv in sorted(removed.items()))))
+        if left:
+            print("ATTENZIONE: è rimasto qualcosa: %s" % left)
+            return 1
+        print("Nel database e tra i file non è rimasto niente. Le copie di sicurezza delle ultime notti la contengono ancora: spariscono da sole entro 14 giorni.")
+        return 0
 
 
 def cmd_pacchetto(args):
-    ops.update_tenant(_con(), args.id, package_id=args.pacchetto)
+    with closing(_con()) as con:
+        ops.update_tenant(con, args.id, package_id=args.pacchetto)
     print("Pacchetto aggiornato.")
     return 0
 
 
 def cmd_verifica(args):
-    con = _con()
-    bad = 0
-    ids = [ops.PLATFORM] + [r["id"] for r in con.execute("SELECT id FROM tenants ORDER BY id")]
-    for tid in ids:
-        ok, count, broken, last = audit.verify(con, tid)
-        name = "piattaforma" if tid == ops.PLATFORM else "azienda %d" % tid
-        if ok:
-            print("OK      %-14s righe: %-5d ultimo hash: %s" % (name, count, last))
-        else:
-            bad += 1
-            print("ROTTO   %-14s catena interrotta alla riga con id %s" % (name, broken))
-    return 1 if bad else 0
+    with closing(_con()) as con:
+        bad = 0
+        ids = [ops.PLATFORM] + [r["id"] for r in con.execute("SELECT id FROM tenants ORDER BY id")]
+        for tid in ids:
+            ok, count, broken, last = audit.verify(con, tid)
+            name = "piattaforma" if tid == ops.PLATFORM else "azienda %d" % tid
+            if ok:
+                print("OK      %-14s righe: %-5d ultimo hash: %s" % (name, count, last))
+            else:
+                bad += 1
+                print("ROTTO   %-14s catena interrotta alla riga con id %s" % (name, broken))
+        return 1 if bad else 0
 
 
 def production_report():

@@ -25,7 +25,9 @@ from server import config, db, llm
 try:
     from cryptography.fernet import Fernet
     CRYPTO = True
-except Exception:  # alcune installazioni rotte di cryptography non alzano ImportError
+except (KeyboardInterrupt, SystemExit):
+    raise
+except BaseException:  # alcune installazioni rotte di cryptography non alzano ImportError (pyo3 alza PanicException, che non è un'Exception)
     CRYPTO = False
 NEEDS_CRYPTO = "serve il pacchetto cryptography, come su un server installato"
 

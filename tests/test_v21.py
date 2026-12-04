@@ -8,7 +8,7 @@ import subprocess
 import sys
 import unittest
 
-from base import ROOT
+from base import ATTESA_SPEGNIMENTO, ROOT
 
 try:
     import cryptography  # noqa: F401
@@ -95,7 +95,7 @@ class ConfiguratoDopo(unittest.TestCase):
                     pass
         slow = ThreadingHTTPServer(("127.0.0.1", 0), Lento)
         slow.daemon_threads = True
-        threading.Thread(target=slow.serve_forever, daemon=True).start()
+        threading.Thread(target=slow.serve_forever, kwargs={"poll_interval": ATTESA_SPEGNIMENTO}, daemon=True).start()
         saved, demo = dict(config.OVERRIDES), os.environ.get("SFB_DEMO")
         os.environ["SFB_DEMO"] = "0"
         try:

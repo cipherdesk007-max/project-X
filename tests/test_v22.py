@@ -9,7 +9,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from base import PW, Base
+from base import ATTESA_SPEGNIMENTO, PW, Base
 
 from server import auth, billing, config, credits, db, news, registration
 
@@ -401,7 +401,7 @@ class FornitoreInDifficolta(unittest.TestCase):
                 self.wfile.write(body)
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Fornitore)
         self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": ATTESA_SPEGNIMENTO}, daemon=True).start()
         self.llm, self.plan, self.calls = llm, plan, calls
         self.saved, self.pauses = dict(config.OVERRIDES), llm.PAUSES
         llm.PAUSES = (0.01, 0.01)

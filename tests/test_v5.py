@@ -15,10 +15,15 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from base import PW, ROOT, Base
+from base import ATTESA_SPEGNIMENTO, PW, ROOT, Base, lenta, serve_openssl
 from server import catalog, config, db, llm, local, ops
 
 FFMPEG = shutil.which("ffmpeg") and shutil.which("ffprobe")
+# Collegare un launcher vero (pair, L.run) fa la verifica di ogni pacchetto: quella del pacchetto video, se trova FFmpeg (anche fuori dal
+# PATH, in /usr/local/bin o /opt/homebrew/bin), codifica 2 secondi di video 1080x1920. Le prove passano anche senza FFmpeg, ma dove c'è lo
+# lanciano: per questo stanno nel giro lento.
+LAUNCHER_CON_FFMPEG = "FFmpeg non dichiarato: collegando il launcher, la verifica del pacchetto video codifica 2 secondi di video 1080x1920"
+FIRMA = "senza la firma dei pacchetti il launcher non li installa"
 _spec = importlib.util.spec_from_file_location("sfb_launcher", str(ROOT / "launcher" / "alvea_launcher.py"))
 L = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(L)
@@ -103,20 +108,21 @@ class V5(Base):
         super().setUpClass()
         cls.signed = local.ensure_signed()
         cls.tmp = Path(tempfile.mkdtemp(prefix="sfb-v5-"))
-        cls.media = make_media(cls.tmp) if FFMPEG else {}
+        cls.media = {}  # i file di prova si creano con FFmpeg la prima volta che servono (load_media): il giro veloce non lo lancia
         cls.servers = []
         for handler in (FakeSMTP, FakeIMAP):
             srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
             srv.daemon_threads = True
-            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": ATTESA_SPEGNIMENTO}, daemon=True).start()
             cls.servers.append(srv)
         cls.searx = ThreadingHTTPServer(("127.0.0.1", 0), FakeSearx)
-        threading.Thread(target=cls.searx.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.searx.serve_forever, kwargs={"poll_interval": ATTESA_SPEGNIMENTO}, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):
         for srv in cls.servers + [cls.searx]:
             srv.shutdown()
+            srv.server_close()
         shutil.rmtree(str(cls.tmp), ignore_errors=True)
         super().tearDownClass()
 
@@ -148,6 +154,8 @@ class V5(Base):
         return self.call("POST", "/api/tenant/agents", {"agent_id": agent_id, "mode": mode}, admin)
 
     def load_media(self, token, names=("uno.mp4", "due.mp4", "foto.png", "musica.mp3")):
+        if not V5.media:
+            V5.media = make_media(self.tmp)
         return {n: self.upload(token, n, self.media[n])[1]["id"] for n in names}
 
     def jobs(self, admin):
@@ -302,6 +310,8 @@ class V5(Base):
         self.assertEqual((agents["video"]["mode"], agents["dev"]["mode"], agents["crm"]["mode"]), ("locale", "locale", "cloud"))
         self.assertTrue(agents["video"]["is_active"], "cambiare dove gira non spegne l'agente")
 
+    @lenta("FFmpeg: la verifica del launcher codifica 2 secondi di video 1080x1920 e ne misura i tempi")
+    @serve_openssl(FIRMA)
     @unittest.skipUnless(FFMPEG, "serve FFmpeg")
     def test_verifica_del_computer_senza_account(self):
         L.HOME = Path(tempfile.mkdtemp(dir=str(self.tmp)))
@@ -321,6 +331,7 @@ class V5(Base):
         self.assertEqual(len(why), 3, why)
 
     # ---------- video ----------
+    @lenta("FFmpeg: crea i file di prova, monta un video vero sul server e lo misura con ffprobe")
     @unittest.skipUnless(FFMPEG, "serve FFmpeg")
     def test_montaggio_sul_server_con_file_solo_della_propria_azienda(self):
         a, tid = self.new_tenant("Video Cloud", "completo")
@@ -367,6 +378,8 @@ class V5(Base):
         self.assertNotIn(done["asset_id"], again, "«tutte» non rimonta i video già prodotti")
         self.assertEqual(len(again), 3)
 
+    @lenta("FFmpeg: crea i file di prova, monta un video vero sul computer del cliente (launcher) e lo misura con ffprobe")
+    @serve_openssl(FIRMA)
     @unittest.skipUnless(FFMPEG, "serve FFmpeg")
     def test_montaggio_sul_computer_del_cliente_dall_inizio_alla_fine(self):
         a, _ = self.new_tenant("Video Locale", "completo")
@@ -389,6 +402,7 @@ class V5(Base):
         self.assertEqual(status["video"], "Sul computer")
         self.assertEqual([o["label"] for o in self.call("GET", "/api/office/agents/video", token=a)[1]["outputs"]], ["sul computer"])
 
+    @lenta(LAUNCHER_CON_FFMPEG)
     def test_stato_sta_montando_e_regole_dei_lavori(self):
         a, tid = self.new_tenant("Video Stati", "completo")
         b, _ = self.new_tenant("Video Stati Altra", "completo")
@@ -436,6 +450,8 @@ class V5(Base):
         self.assertEqual(video()["state"], "pronto")
 
     # ---------- Dev ----------
+    @lenta(LAUNCHER_CON_FFMPEG)
+    @serve_openssl(FIRMA)
     def test_agente_dev_lavora_solo_nella_cartella_scelta_e_con_i_comandi_permessi(self):
         a, _ = self.new_tenant("Dev Locale", "completo")
         self.assertIn("Nessun computer", self.chat(a, "elenca i file della cartella", agent_id="dev")[1]["reply"])
@@ -468,6 +484,8 @@ class V5(Base):
         self.assertEqual(self.call("GET", "/api/me", token=a)[1]["agent_status"]["dev"], "Sul computer")
 
     # ---------- Email ----------
+    @lenta(LAUNCHER_CON_FFMPEG)
+    @serve_openssl(FIRMA)
     def test_posta_dal_computer_e_la_password_non_arriva_al_server(self):
         a, _ = self.new_tenant("Posta Locale", "completo")
         self.assertEqual(self.mode(a, "email", "locale")[0], 200)
@@ -487,6 +505,8 @@ class V5(Base):
         self.assertNotIn(secret, dump, "la password della casella non è mai passata dal server")
 
     # ---------- modello locale e ricerca privata ----------
+    @lenta(LAUNCHER_CON_FFMPEG)
+    @serve_openssl(FIRMA)
     def test_modello_locale_sul_computer_del_cliente(self):
         a, _ = self.new_tenant("Modello Locale", "completo")
         self.assertEqual(self.chat(a, "ciao", model="locale")[0], 200)  # in demo, senza computer, risponde il modello finto del server

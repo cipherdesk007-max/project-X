@@ -11,7 +11,7 @@ import tempfile
 import time
 import unittest
 
-from base import Base, PW, ROOT  # per primo: mette la cartella del progetto tra quelle da cui importare
+from base import Base, PW, ROOT, serve_openssl  # per primo: mette la cartella del progetto tra quelle da cui importare
 
 import manage
 from server import agents, catalog, db, legal, ops, registration, tools
@@ -130,6 +130,7 @@ class Aspetto(Base):
 
 
 class CopieDiSicurezza(unittest.TestCase):
+    @serve_openssl("installa.sh firma i pacchetti e senza openssl si ferma")
     def test_la_copia_e_integra_la_legge_solo_chi_la_fa_e_le_vecchie_spariscono(self):
         with tempfile.TemporaryDirectory() as tmp:
             dst, copies = os.path.join(tmp, "alvea"), os.path.join(tmp, "copie")

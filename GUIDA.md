@@ -309,7 +309,7 @@ Quello che devi fare tu, perché lo script non può deciderlo al posto tuo:
 - Sposta la chiave che firma i pacchetti fuori dal server (`controlla-produzione` te lo ricorda).
 - Porta le copie di sicurezza anche fuori dal server.
 
-Le prove automatiche attaccano il sistema a ogni modifica (`tests/test_v16.py`): ogni rotta con ogni grado di utente, i dati di un'azienda chiesti da un'altra, la salita di grado, le sessioni, la forza bruta, le richieste scritte male, le richieste verso la rete interna.
+Le prove automatiche attaccano il sistema a ogni modifica (`tests/test_v16.py`, nel giro «Prove» che GitHub lancia a ogni modifica): ogni rotta con ogni grado di utente, i dati di un'azienda chiesti da un'altra, la salita di grado, le sessioni, la forza bruta, le richieste scritte male, le richieste verso la rete interna.
 
 ## 11. Aggiornare
 
@@ -329,6 +329,8 @@ cp .env.example .env
 python3 manage.py demo        # crea tre aziende di prova e stampa le password
 python3 -m server             # poi apri http://127.0.0.1:8787
 ```
+
+Le prove automatiche, senza chiavi e senza Internet: `python3 strumenti/prove.py veloci` lancia quelle che GitHub ripete a ogni modifica (circa un minuto), `python3 -m unittest discover -s tests` le lancia tutte, comprese le 9 lente che usano FFmpeg (vedi LEGGIMI, «Novità: prove in due giri»).
 
 ## Cosa non è ancora fatto
 

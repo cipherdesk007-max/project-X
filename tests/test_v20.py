@@ -10,7 +10,7 @@ import unittest
 import urllib.parse
 from pathlib import Path
 
-from base import ROOT, Base
+from base import ROOT, Base, lenta
 
 from server import db, local
 
@@ -115,6 +115,7 @@ class LavoriSoloAChiCe(Base):
         self.assertEqual(got["job"]["id"], job_id)
         self.assertEqual(self.state(job_id), ("in_corso", device_id))
 
+    @lenta("FFmpeg non dichiarato: L.run fa la verifica dei pacchetti, e quella del pacchetto video codifica 2 secondi di video 1080x1920")
     def test_nella_finestra_il_launcher_non_dice_di_premere_ctrl_c(self):
         admin, tenant_id = self.new_tenant("Attesa Finestra", "completo")
         token, device_id = self.device(admin, "PC con la finestra")

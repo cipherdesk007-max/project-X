@@ -1,10 +1,12 @@
 """Base comune delle prove: server vero su porta libera, database temporaneo, modello finto,
 finto Telegram e finto Google. Non servono chiavi né Internet."""
+import atexit
 import base64
 import hashlib
 import http.client
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -19,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 _tmp = tempfile.TemporaryDirectory()
+atexit.register(_tmp.cleanup)  # tolta a fine giro in modo esplicito: lasciata alla chiusura del processo dà un ResourceWarning
 os.environ.update({"SFB_DB": str(Path(_tmp.name) / "test.db"), "SFB_DEMO": "1", "SFB_PBKDF2_ITERS": "1000",
                    "SFB_QUIET": "1", "SFB_SECRET_KEY": "", "SFB_SCHEDULER": "0", "SFB_TZ": "Europe/Rome",
                    "GOOGLE_CLIENT_ID": "id-prova", "GOOGLE_CLIENT_SECRET": "segreto-prova",
@@ -32,6 +35,31 @@ from server import app, db, ops  # noqa: E402
 
 PW = "password-di-prova-1"
 TELEGRAM_CALLS = []
+
+# Due giri di prove: veloce a ogni modifica, lento a parte (python3 strumenti/prove.py veloci | lente | tutte | elenco).
+# `python3 -m unittest discover -s tests` continua a lanciarle tutte: il segno lo legge solo strumenti/prove.py.
+SEGNO_LENTA = "prova_lenta"
+
+
+def lenta(motivo):
+    """Segna una prova lenta, sul metodo o sulla classe: esce dal giro veloce e va in quello lento. Lente sono le prove che lanciano
+    FFmpeg (dichiarato o attraverso le verifiche del launcher) o che userebbero la rete esterna. Il motivo è obbligatorio:
+    `python3 strumenti/prove.py elenco` lo mostra accanto a ogni prova."""
+    if not isinstance(motivo, str) or not motivo.strip():
+        raise TypeError('@lenta vuole il motivo, per esempio @lenta("FFmpeg: monta un video vero")')
+
+    def segna(prova):
+        setattr(prova, SEGNO_LENTA, motivo)
+        return prova
+    return segna
+
+
+def serve_openssl(perche):
+    """Senza il programma openssl il server non firma i pacchetti per i computer dei clienti (server/local.py) e installa.sh si ferma.
+    Le prove che ne hanno bisogno si saltano dicendo perché, invece di fallire (o di aspettare un minuto un lavoro che non arriva)."""
+    return unittest.skipUnless(shutil.which("openssl"), "manca openssl: " + perche)
+
+
 # Stato del finto Google, azzerabile dalle prove.
 GOOGLE = {"challenge": None, "scope": "", "valid": set(), "n": 0, "revoked": False, "sent": [], "events": [],
           "revocations": [], "token_calls": []}
@@ -132,9 +160,15 @@ class FakeGoogle(BaseHTTPRequestHandler):
         self._out(404, {"error": "sconosciuto"})
 
 
+# Ogni quanto serve_forever() guarda se deve fermarsi: shutdown() aspetta fino a questo tempo. Il valore della libreria standard è
+# 0,5 secondi, e ogni classe di prove spegne almeno tre server (quello vero e i finti Telegram e Google): con 0,5 metà del tempo
+# delle prove passava ad aspettare lo spegnimento. Vale solo per i server avviati dalle prove, non per il server installato.
+ATTESA_SPEGNIMENTO = 0.05
+
+
 def serve(server):
     server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": ATTESA_SPEGNIMENTO}, daemon=True).start()
     return "http://127.0.0.1:%d" % server.server_address[1]
 
 
