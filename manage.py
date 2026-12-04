@@ -216,7 +216,11 @@ def production_report():
         "Fornitori senza prezzo nel registro dei modelli (%d: %s): il costo stimato delle loro chiamate resta vuoto. Il prezzo si scrive nel pannello, "
         "sezione «Registro dei modelli»." % (len(unpriced), ", ".join(unpriced[:8]) + (", …" if len(unpriced) > 8 else "")), block=False)
     add(bool(local.public_key()) and all(local.signed(n) for n in local.package_names()), "Pacchetti locali firmati.",
-        "Pacchetti locali non firmati: esegui «python3 manage.py firma-pacchetti» (serve openssl).")
+        "Pacchetti cambiati dopo l'ultima firma, e la chiave privata non è su questo server: il server non se ne crea una nuova, perché i launcher "
+        "già collegati tengono la chiave pubblica di sempre. Firmali dal computer che tiene la chiave, con la stessa versione del codice: "
+        "«python3 manage.py firma-pacchetti --chiave /percorso/firma_privata.pem», poi copia sul server data/firma_pubblica.json e "
+        "data/firme_pacchetti.json. Finché non lo fai, i launcher non ricevono i pacchetti cambiati." if local.key_away()
+        else "Pacchetti locali non firmati: esegui «python3 manage.py firma-pacchetti» (serve openssl).")
     add(not local.key_path().is_file(), "La chiave privata di firma non è su questo server.",
         "La chiave privata di firma è su questo server (%s): spostala su un altro computer e firma da lì con --chiave." % local.key_path())
     add(config.db_path().is_file(), "Database presente.", "Database assente: esegui «python3 manage.py init».")
@@ -441,7 +445,9 @@ def _tool_round(llm, label, model, r, who):
 
 
 def service_check():
-    """Prova i servizi configurati con una chiamata vera che non costa e non spedisce niente. Ritorna [(stato, testo)]."""
+    """Prova i servizi configurati con una chiamata vera che non costa e non spedisce niente: posta, ricerca web, Stripe, Meta. Di Google
+    controlla solo il formato dell'ID client (una chiamata vera a Google chiede il consenso di una persona: si prova collegando un'azienda).
+    Ritorna [(stato, testo)]."""
     from server import connectors, google, pricing, registration, settings
     config.load_env()
     if config.db_path().is_file():
@@ -464,9 +470,9 @@ def service_check():
     cfg = registration.smtp_cfg()
     attempt("Posta di servizio", lambda: connectors.smtp_check(cfg), "" if cfg and cfg.get("username") and cfg.get("password") else "server, utente e password nel gruppo «Posta»")
     attempt("Ricerca con Brave", lambda: "ha risposto con %d risultati" % len(connectors.brave_search(config.get("BRAVE_API_KEY"), "Alvea prova", 2)),
-            "" if config.get("BRAVE_API_KEY") else "chiave nel gruppo «Ricerca»")
+            "" if config.get("BRAVE_API_KEY") else "chiave nel gruppo «Ricerca web»")
     attempt("Ricerca con SearXNG", lambda: "ha risposto in formato JSON con %d risultati" % len(connectors.searxng_search(config.get("SEARXNG_URL"), "Alvea prova", 2)),
-            "" if config.get("SEARXNG_URL") else "facoltativo: indirizzo nel gruppo «Ricerca»")
+            "" if config.get("SEARXNG_URL") else "facoltativo: indirizzo nel gruppo «Ricerca web»")
     key = config.get("STRIPE_SECRET_KEY")
     api, auth = config.get("STRIPE_API_BASE", "https://api.stripe.com").rstrip("/"), {"Authorization": "Bearer " + key}
 
@@ -582,7 +588,7 @@ def main():
     sub.add_parser("verifica-registro").set_defaults(fn=cmd_verifica)
     sub.add_parser("controlla-produzione", help="dice cosa manca prima di aprire il server ai clienti").set_defaults(fn=cmd_produzione)
     sub.add_parser("prova-modelli", help="manda una domanda vera a ogni modello configurato e dice se risponde").set_defaults(fn=cmd_modelli)
-    sub.add_parser("prova-servizi", help="prova posta, ricerca, Stripe e Google con chiamate vere che non costano").set_defaults(fn=cmd_servizi)
+    sub.add_parser("prova-servizi", help="prova posta, ricerca web, Stripe e Meta con chiamate vere che non costano; di Google controlla solo il formato dell'ID client").set_defaults(fn=cmd_servizi)
     sub.add_parser("capacita", help="memoria, processore, disco e quante persone regge questo server").set_defaults(fn=cmd_capacita)
     s = sub.add_parser("collaudo", help="prova un server acceso: pagina, agenti, pacchetti, launcher")
     s.add_argument("--url", help="indirizzo del server (se manca: quello locale)")
@@ -591,7 +597,8 @@ def main():
     s.add_argument("--agenti", action="store_true", help="scrive a ogni agente attivo dell'azienda: in produzione consuma token")
     s.set_defaults(fn=cmd_collaudo)
     s = sub.add_parser("firma-pacchetti", help="firma i pacchetti locali che i launcher dei clienti scaricano")
-    s.add_argument("--chiave", help="percorso della chiave privata (tienila fuori dal server); se manca viene creata")
+    s.add_argument("--chiave", help="percorso della chiave privata (tienila fuori dal server); se manca viene creata solo la prima volta, "
+                                    "quando la chiave pubblica non c'è ancora")
     s.set_defaults(fn=cmd_firma)
     args = p.parse_args()
     try:

@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS drafts(
 CREATE TABLE IF NOT EXISTS usage(
   id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, user_id INTEGER NOT NULL, model TEXT NOT NULL,
   input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, created_at TEXT NOT NULL);
+-- i conti del mese di un'azienda (tetto in token, stima di una chat per le prenotazioni dei tetti) leggono solo le sue righe
+CREATE INDEX IF NOT EXISTS ix_usage_tenant ON usage(tenant_id, created_at);
 CREATE TABLE IF NOT EXISTS credit_ledger(
   id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL,
   from_included INTEGER NOT NULL DEFAULT 0, from_extra INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '',

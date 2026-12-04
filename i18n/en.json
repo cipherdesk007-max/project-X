@@ -815,7 +815,6 @@
 "Prova dei servizi": "Service test",
 "Prova gratuita": "Free trial",
 "Prova la ricerca": "Try the search",
-"Prova posta, ricerca, Stripe e Google con chiamate vere che non costano e non spediscono niente: dice quale chiave è sbagliata.": "Tests mail, search, Stripe and Google with real calls that cost nothing and send nothing: it says which key is wrong.",
 "Puoi cancellare o bloccare cookie e memoria del sito dalle impostazioni del tuo browser. Se blocchi la memoria della scheda non riuscirai a restare collegato all'applicazione.": "You can delete or block cookies and site storage from your browser settings. If you block the tab's storage you will not be able to stay signed in to the application.",
 "Puoi comprare da 1 a 20 ricariche alla volta.": "You can buy from 1 to 20 top-ups at a time.",
 "Puoi disdire in qualsiasi momento dal tuo pannello. La disdetta vale dalla fine del periodo già pagato: fino ad allora continui a usare il servizio, e il periodo iniziato non viene rimborsato, salvo quanto previsto dalla legge.": "You can cancel at any time from your panel. Cancellation takes effect at the end of the period already paid for: until then you keep using the service, and the period already started is not refunded, except as provided by law.",
@@ -1614,7 +1613,12 @@
 "es. 50": "e.g. 50",
 "Salva tetto in euro": "Save euro cap",
 "«tipo» deve essere immagine oppure clip.": "«tipo» must be immagine (image) or clip.",
-"La voce indicata non è valida per ElevenLabs: serve l'ID della voce (lettere, cifre, _ e -).": "The voice given is not valid for ElevenLabs: it needs the voice ID (letters, digits, _ and -)."
+"La voce indicata non è valida per ElevenLabs: serve l'ID della voce (lettere, cifre, _ e -).": "The voice given is not valid for ElevenLabs: it needs the voice ID (letters, digits, _ and -).",
+"Prova posta, ricerca web, Stripe e Meta (Facebook e Instagram) con chiamate vere che non costano e non spediscono niente: dice quale chiave è sbagliata. Di Google controlla solo il formato dell'ID client: si prova collegando un'azienda.": "Tests mail, web search, Stripe and Meta (Facebook and Instagram) with real calls that cost nothing and send nothing: it says which key is wrong. For Google it only checks the format of the client ID: Google is tested by connecting a company.",
+"La chiave privata che firma i pacchetti non è su questo server e la chiave pubblica c'è già: il server non se ne crea una nuova, perché i launcher già collegati rifiuterebbero ogni pacchetto firmato con un'altra. Firma dal computer che tiene la chiave, con la stessa versione del codice: «python3 manage.py firma-pacchetti --chiave /percorso/firma_privata.pem», poi copia sul server data/firma_pubblica.json e data/firme_pacchetti.json.": "The private key that signs the packages is not on this server and the public key already exists: the server does not create a new one, because the launchers already connected would reject every package signed with a different key. Sign from the computer that holds the key, with the same version of the code: «python3 manage.py firma-pacchetti --chiave /path/firma_privata.pem», then copy data/firma_pubblica.json and data/firme_pacchetti.json to the server.",
+"Questa chiave privata non è quella dei pacchetti firmati finora (la chiave pubblica in data/firma_pubblica.json è un'altra): i launcher già collegati rifiuterebbero ogni pacchetto. Firma con la chiave di sempre.": "This private key is not the one used for the packages signed so far (the public key in data/firma_pubblica.json is a different one): the launchers already connected would reject every package. Sign with the usual key.",
+"Indirizzo del servizio non valido: un valore del collegamento contiene spazi o caratteri non ammessi.": "Invalid service address: a value of the connection contains spaces or characters that are not allowed.",
+"Altre richieste dell'azienda sono ancora in corso e, contando quello che stanno spendendo, il tetto del mese (token, spesa o crediti) è raggiunto: riprova quando sono finite.": "Other requests from the company are still in progress and, counting what they are spending, the monthly cap (tokens, spending or credits) has been reached: try again when they have finished."
 },
 "patterns": [
 [
@@ -1740,10 +1744,6 @@
 [
 "Il titolare del trattamento è {0}, partita IVA {1}, con sede in {2}. Per qualunque domanda sui tuoi dati scrivi a {3}.",
 "The data controller is {0}, VAT number {1}, with registered office at {2}. For any question about your data, write to {3}."
-],
-[
-"Montaggio video sul server: {0} alla volta, circa {1} secondi per ogni minuto di video; gli altri aspettano in coda.",
-"Video editing on the server: {0} at a time, about {1} seconds for each minute of video; the others wait in the queue."
 ],
 [
 "Per il tipo «%s» non c'è ancora un adattatore: in questa versione il gateway chiama solo modelli di testo e visione.",
@@ -2904,6 +2904,14 @@
 [
 "Spesa stimata questo mese: € {0}",
 "Estimated spending this month: € {0}"
+],
+[
+"Montaggio video sul server: uno alla volta, circa %d secondi per ogni minuto di video; gli altri aspettano in coda.",
+"Video editing on the server: one at a time, about {0} seconds for each minute of video; the others wait in the queue."
+],
+[
+"Il fornitore non ha finito di mandare il file entro %d secondi.",
+"The provider did not finish sending the file within {0} seconds."
 ]
 ],
 "skip": [

@@ -36,7 +36,9 @@ def machine():
 
 def report(m=None):
     """Ritorna {"machine", "people", "chats", "videos", "companies_full", "lines": [(stato, testo)], "assumptions": [...]}.
-    Stato: 'OK', 'ATTENZIONE' (funziona ma stretto) oppure 'NON REGGE'."""
+    Stato: 'OK', 'ATTENZIONE' (funziona ma stretto) oppure 'NON REGGE'.
+    «videos» è quanti montaggi insieme reggerebbe la macchina (metà dei core); il server però ne fa girare uno alla volta (un solo
+    thread dei lavori, local.start), e la riga per il gestore dice questo."""
     m = m or machine()
     lines = []
     usable_mb = max(0.0, m["ram_gb"] * 1000 * 0.5 - BASE_MB)  # metà della memoria al programma, il resto al sistema e a FFmpeg
@@ -59,7 +61,7 @@ def report(m=None):
         videos = max(1, m["cores"] // 2) if m["ram_gb"] >= 1 or not m["ram_gb"] else 0
         speed = VIDEO_SECONDS_PER_MINUTE * 2.0 / max(1, min(m["cores"], 8))
         lines.append(("OK" if videos and m["ram_gb"] >= 2 else "ATTENZIONE",
-                      "Montaggio video sul server: %d alla volta, circa %d secondi per ogni minuto di video; gli altri aspettano in coda." % (max(videos, 1), round(speed))))
+                      "Montaggio video sul server: uno alla volta, circa %d secondi per ogni minuto di video; gli altri aspettano in coda." % round(speed)))
     need = catalog.load().get("local_model") or {}
     if m["ollama"]:
         enough = m["ram_gb"] >= need.get("ram_gb", 8) and m["cores"] >= need.get("cores", 4)

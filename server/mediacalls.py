@@ -83,6 +83,7 @@ JOB_MINUTES = {"immagine": 30, "video": 90}  # oltre, il lavoro si dà per perso
 MAX_FAILURES = 8                  # controlli o scaricamenti non riusciti di fila prima di arrendersi
 STALE_SECONDS = 3600              # un passo preso e mai chiuso da tanto: il processo che lo faceva non c'è più
 POLL = 3                          # secondi di pausa del thread quando non c'è niente da fare
+JOB_SECONDS_GUESS = 5             # per il tetto in euro, una clip pagata a secondi già mandata al fornitore vale 5 secondi finché non arriva
 PAUSES = (1.0, 3.0)               # pause tra i tentativi dentro un fornitore (le prove le accorciano)
 OPEN = ("in_coda", "invio", "inviato", "controllo")
 VOICE_RE = re.compile(r"[A-Za-z0-9_+.-]{1,64}")
@@ -103,12 +104,10 @@ def _why(err, reason, status=None):
     return err
 
 
-def _hide(text, secret):
-    """Un fornitore può ripetere la chiave nel suo messaggio d'errore: lì non deve restare."""
-    text = str(text or "")
-    if secret and len(secret) >= 8:
-        text = text.replace(secret, "[chiave nascosta]")
-    return text
+def _hide(text, secret, limit=None):
+    """Un fornitore può ripetere la chiave nel suo messaggio d'errore: lì non deve restare, nemmeno a pezzi o in un'altra forma
+    (llm.hide_secrets). Prima si nasconde la chiave, poi si accorcia a `limit`."""
+    return llm.hide_secrets(text, [secret], limit)
 
 
 def local_urls_allowed():
@@ -140,11 +139,15 @@ def _bearer(s):
 
 
 def _save(response, path, limit):
-    """Scrive la risposta su disco a pezzi, senza superare `limit` byte. Ritorna i byte scritti."""
-    size = 0
+    """Scrive la risposta su disco a pezzi, senza superare `limit` byte né l'attesa massima per un modello (llm.timeout) in tutto: con
+    read() un fornitore che manda un byte ogni tanto teneva appesa la chat ben oltre, perché l'attesa valeva per ogni byte. read1 rende
+    quello che è già arrivato, e il tempo si controlla tra un pezzo e l'altro. Ritorna i byte scritti."""
+    size, deadline = 0, time.time() + llm.timeout()
     with open(path, "wb") as f:
         while True:
-            chunk = response.read(media.CHUNK)
+            if time.time() > deadline:
+                raise _why(LLMError("Il fornitore non ha finito di mandare il file entro %d secondi." % llm.timeout()), "attesa")
+            chunk = response.read1(media.CHUNK)
             if not chunk:
                 return size
             size += len(chunk)
@@ -180,7 +183,7 @@ def _api(method, url, s, headers=None, payload=None, raw=None, content_type=None
             if (e.code == 429 or (idempotent and e.code in llm.RETRY_STATUS)) and not last:
                 time.sleep(_pause(attempt, e.headers.get("Retry-After")))
                 continue
-            said = _hide(detail[:300], secret)
+            said = _hide(detail, secret, 300)
             err = _why(LLMError("Il fornitore ha risposto con errore %d: %s" % (e.code, said)), "risposta", e.code)
             err.untrusted = said  # scritto dal fornitore: all'agente arriva come dato (tools._media_error)
             raise err
@@ -295,7 +298,7 @@ def _status_replicate(s, rid):
             raise _why(LLMError("Il fornitore ha finito il lavoro ma il risultato non c'è più (Replicate tiene i file per un'ora)."), "fallito")
         return "fatto", refs
     if status in ("failed", "canceled", "aborted"):
-        said = _hide(str(res.get("error") or status)[:300], s.get("key"))
+        said = _hide(str(res.get("error") or status), s.get("key"), 300)
         err = _why(LLMError("Il fornitore non è riuscito a fare il lavoro: %s" % said), "fallito")
         err.untrusted = said
         raise err
@@ -322,7 +325,7 @@ def _status_fal(s, rid):
     if not isinstance(st, dict) or st.get("status") != "COMPLETED":
         return "in_corso", None
     if st.get("error"):
-        said = _hide(str(st.get("error"))[:300], s.get("key"))
+        said = _hide(str(st.get("error")), s.get("key"), 300)
         err = _why(LLMError("Il fornitore non è riuscito a fare il lavoro: %s" % said), "fallito")
         err.untrusted = said
         raise err
@@ -364,7 +367,7 @@ def _target(url):
         ips = [ipaddress.ip_address(info[4][0].split("%")[0]) for info in infos]
     except (socket.gaierror, UnicodeError, ValueError):
         raise _why(LLMError("L'indirizzo del risultato non si trova."), "connessione")
-    if not ips or (not escape and any(not ip.is_global for ip in ips)):
+    if not ips or (not escape and any(not connectors.public_address(ip) for ip in ips)):
         raise _why(LLMError("Il fornitore ha indicato per il risultato un indirizzo della macchina o della rete interna: non si scarica."), "rifiutato")
     return parts, str(ips[0])
 
@@ -394,8 +397,10 @@ def _fetch(ref, dest, limit):
         except http.client.InvalidURL:
             raise _why(LLMError("Il fornitore ha indicato per il risultato un indirizzo non ammesso: si scarica solo da indirizzi https pubblici."), "rifiutato")
         conn.pinned = ip  # ci si collega all'indirizzo controllato, non a quello che il nome darebbe una seconda volta
+        r = None
         try:
             conn.request("GET", (parts.path or "/") + ("?" + parts.query if parts.query else ""), headers={"User-Agent": "Alvea/1.0", "Accept": "*/*"})
+            sock = conn.sock  # la risposta può prendersi il collegamento (Connection: close) e lasciare conn.sock vuoto: il socket resta questo
             r = conn.getresponse()
             location = r.getheader("Location")
             if r.status in (301, 302, 303, 307, 308) and location:
@@ -411,9 +416,14 @@ def _fetch(ref, dest, limit):
             size = 0
             with open(dest, "wb") as f:
                 while True:
-                    if time.time() > deadline:
+                    left = deadline - time.time()
+                    if left <= 0:
                         raise _why(LLMError("Lo scaricamento del risultato ha superato i %d minuti." % (DOWNLOAD_SECONDS // 60)), "attesa")
-                    chunk = r.read(media.CHUNK)
+                    # read1 rende quello che è già arrivato, senza aspettare di riempire il pezzo; con read() un server che manda un byte
+                    # ogni tanto teneva fermo il thread dei lavori media (di tutte le aziende) ben oltre il tempo massimo
+                    if not r.isclosed():  # finito il corpo la risposta chiude il socket da sola
+                        sock.settimeout(min(30, left))
+                    chunk = r.read1(media.CHUNK)
                     if not chunk:
                         return size
                     size += len(chunk)
@@ -422,8 +432,12 @@ def _fetch(ref, dest, limit):
                                    "rifiutato")
                     f.write(chunk)
         except (http.client.HTTPException, socket.timeout, OSError) as e:
+            if isinstance(e, socket.timeout) and time.time() >= deadline - 0.05:  # l'attesa finita è quella del tempo massimo
+                raise _why(LLMError("Lo scaricamento del risultato ha superato i %d minuti." % (DOWNLOAD_SECONDS // 60)), "attesa")
             raise _why(LLMError("Lo scaricamento del risultato non è riuscito: %s" % getattr(e, "reason", e)), "connessione")
         finally:
+            if r is not None:
+                r.close()  # anche a metà: altrimenti il socket resta aperto finché non passa il raccoglitore
             conn.close()
     raise _why(LLMError("Troppi reindirizzamenti per scaricare il risultato."), "rifiutato")
 
@@ -555,13 +569,55 @@ def _blocked(con, tenant):
         agents.check_not_stopped(tenant)
         agents.check_subscription(tenant)
         agents.check_budget(con, tenant, "media")
-        agents.check_euro_cap(con, tenant, "media")
+        agents.check_euro_cap(con, tenant, "media", _pending_micro(con, tenant["id"]))
         if credits.enabled() and credits.balance(con, tenant)["available"] <= 0:
             raise ApiError(402, "Crediti finiti: voce, trascrizione, immagini e video si fermano finché i crediti non si ricaricano o un amministratore "
                                 "non ne compra altri nella scheda Crediti.")
     except ApiError as e:
         return e.message
     return None
+
+
+def _pending_micro(con, tenant_id):
+    """Costo stimato dei lavori di immagini e clip già mandati al fornitore e non ancora arrivati. Nel registro delle chiamate si scrive
+    quando il file arriva (_deliver), ma il fornitore lo fa pagare già: per il tetto in euro conta da subito. Prima tre lavori mandati uno
+    dopo l'altro passavano tutti il controllo con la spesa del mese ancora a zero."""
+    total = 0
+    for r in con.execute("SELECT unit, price_micro FROM media_jobs WHERE tenant_id=? AND status IN ('inviato','controllo') AND price_micro IS NOT NULL",
+                         (tenant_id,)):
+        total += r["price_micro"] * (JOB_SECONDS_GUESS if r["unit"] == "secondo" else 1)
+    return total
+
+
+class _Spend:
+    """La prenotazione del costo di una voce o di una trascrizione (gateway.hold), presa quando si sa quale fornitore risponde e a che
+    prezzo, e tenuta finché il costo vero non è scritto nel registro delle chiamate. Serve solo con il tetto in euro acceso: il controllo,
+    fatto insieme alla prenotazione, conta anche quello che le altre richieste dell'azienda stanno spendendo in quel momento."""
+
+    def __init__(self, con, tenant):
+        self.con, self.tenant, self.ctx = con, tenant, None
+
+    def take(self, row, quantity):
+        """None se si può chiamare il fornitore; altrimenti l'LLMError da mostrare (tetto raggiunto contando le spese in corso)."""
+        if self.ctx is not None or not (self.tenant.get("monthly_euro_cap_micro") or 0):
+            return None
+        from . import agents
+
+        def check(others):
+            if others["euro"]:
+                agents.check_euro_cap(self.con, self.tenant, "media", others["euro"])
+        ctx = gateway.hold(self.tenant["id"], {"euro": gateway.cost_micro(row, quantity=quantity) or 0}, check)
+        try:
+            ctx.__enter__()
+        except ApiError:
+            return _why(LLMError(agents.BUSY), "configurazione")
+        self.ctx = ctx
+        return None
+
+    def release(self):
+        if self.ctx is not None:
+            self.ctx.__exit__(None, None, None)
+            self.ctx = None
 
 
 def _settings(row, voice=""):
@@ -629,10 +685,11 @@ def speak(con, tenant, user, text, voice="", title=""):
     alias, chain = _chain(con, "voce")
     work = tempfile.mkdtemp(prefix="sfb-voce-")
     target = os.path.join(work, "voce.bin")
+    spend = _Spend(con, tenant)
     try:
-        def prepare(row):
+        def prepare(row):  # a secondi la durata si sa solo dopo: per la prenotazione si stimano 10 caratteri letti al secondo
             s = _settings(row, voice)
-            return s, _problem(row, s, alias, caller, tenant)
+            return s, _problem(row, s, alias, caller, tenant) or spend.take(row, _quantity(row, chars=len(text), seconds=len(text) / 10.0))
 
         def call(row, s):
             return ADAPTERS[row["adapter"]]["speak"](s, text, target)
@@ -649,6 +706,7 @@ def speak(con, tenant, user, text, voice="", title=""):
         gateway._record(con, caller, alias, "voce", row, s, "ok", (0, 0), failures, quantity=_quantity(row, chars=len(text), seconds=seconds))
         return {"asset": asset, "seconds": seconds, "chars": len(text), "provider": row["provider"]}
     finally:
+        spend.release()  # dopo che il costo vero è scritto: in mezzo non resta un momento in cui non si vede né l'uno né l'altra
         shutil.rmtree(work, ignore_errors=True)
 
 
@@ -696,13 +754,14 @@ def transcribe(con, tenant, user, asset_id, language=""):
     caller = llm.Caller(con, tenant["id"], user["id"])
     alias, chain = _chain(con, "trascrizione")
     work = tempfile.mkdtemp(prefix="sfb-ascolto-")
+    spend = _Spend(con, tenant)
     try:
         upload, name, mime = _for_transcription(path, ext, asset["kind"], work)
         measured = _seconds(path, _probe(path))
 
         def prepare(row):
             s = _settings(row)
-            return s, _problem(row, s, alias, caller, tenant)
+            return s, _problem(row, s, alias, caller, tenant) or spend.take(row, _quantity(row, seconds=measured))
 
         def call(row, s):
             return ADAPTERS[row["adapter"]]["transcribe"](s, upload, name, mime, language)
@@ -715,6 +774,7 @@ def transcribe(con, tenant, user, asset_id, language=""):
         text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", "", res["text"]).strip()[:TRANSCRIPT_MAX]
         return {"text": text, "seconds": seconds, "asset": dict(asset), "provider": row["provider"]}
     finally:
+        spend.release()
         shutil.rmtree(work, ignore_errors=True)
 
 

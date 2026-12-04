@@ -393,13 +393,21 @@ GENERATION_STATES = {"in_coda": "in coda", "invio": "in invio al fornitore", "in
 
 
 def _generations(ctx):
-    """Le ultime immagini e clip chieste, con lo stato e i numeri dei file pronti: righe per video_elenca_materiale."""
-    out = []
+    """Le ultime immagini e clip chieste, con lo stato e i numeri dei file pronti: righe per video_elenca_materiale.
+    L'errore di un lavoro può contenere il testo scritto dal fornitore (mediacalls: «Il fornitore non è riuscito a fare il lavoro: …»):
+    è un dato, e all'agente arriva in fondo, chiuso tra i suoi segni come le trascrizioni, non in mezzo alle righe."""
+    out, errors = [], []
     for r in mediacalls.jobs(ctx.con, ctx.tenant_id, 10):
         files = json.loads(r["asset_ids"] or "[]")
+        failed = r["status"] == "errore"
         out.append("lavoro n. %d | %s | %s | «%s»%s%s" % (r["id"], "immagine" if r["kind"] == "immagine" else "clip", GENERATION_STATES.get(r["status"], r["status"]),
                                                          r["title"] or "senza titolo", (" | file n. " + ", ".join(str(f) for f in files)) if files else "",
-                                                         (" | " + r["error"][:200]) if r["status"] == "errore" else ""))
+                                                         " | motivo qui sotto" if failed else ""))
+        if failed:
+            errors.append("lavoro n. %d: %s" % (r["id"], " ".join(str(r["error"] or "").split())[:200]))
+    if errors:
+        clean = "\n".join(errors).replace("<<<", "«««").replace(">>>", "»»»")
+        out.append("%s<<<MOTIVI DEI LAVORI NON RIUSCITI>>>\n%s\n<<<FINE MOTIVI>>>" % (UNTRUSTED, clean))
     return out
 
 

@@ -81,22 +81,45 @@ def _signatures():
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
 
+def key_away():
+    """Vero se la chiave pubblica c'è (i launcher collegati hanno quella) ma la chiave privata non è su questo server: si firma dal computer
+    che la tiene. È la situazione giusta in produzione, e il server non deve mai «rimediare» creandosene una nuova."""
+    return bool(public_key()) and not key_path().is_file()
+
+
 def sign_all(key=None):
-    """Firma tutti i pacchetti con la chiave privata (creandola se manca). Serve il programma `openssl`.
-    Ritorna i nomi firmati. In produzione la chiave privata va tenuta FUORI dal server: vedi LEGGIMI."""
+    """Firma tutti i pacchetti con la chiave privata. Serve il programma `openssl`. Ritorna i nomi firmati.
+    La chiave si crea da sola solo la prima volta, quando la chiave pubblica non c'è ancora. Dopo, i launcher già collegati tengono quella
+    pubblica di sempre (launcher/alvea_launcher.py) e rifiuterebbero ogni pacchetto firmato con un'altra: se la chiave privata manca, o non è
+    quella della chiave pubblica, qui ci si ferma con un errore che dice come firmare dal computer che la tiene. In produzione la chiave
+    privata va tenuta FUORI dal server: vedi LEGGIMI."""
     openssl = shutil.which("openssl")
     if not openssl:
         raise ApiError(503, "Per firmare i pacchetti serve il programma openssl.")
     key = Path(key) if key else key_path()
     _data_dir().mkdir(parents=True, exist_ok=True)
+    known = public_key()
     if not key.is_file():
+        if known:
+            raise ApiError(409, "La chiave privata che firma i pacchetti non è su questo server e la chiave pubblica c'è già: il server non se ne crea "
+                                "una nuova, perché i launcher già collegati rifiuterebbero ogni pacchetto firmato con un'altra. Firma dal computer che "
+                                "tiene la chiave, con la stessa versione del codice: «python3 manage.py firma-pacchetti --chiave /percorso/firma_privata.pem», "
+                                "poi copia sul server data/firma_pubblica.json e data/firme_pacchetti.json.")
         subprocess.run([openssl, "genrsa", "-out", str(key), "3072"], check=True, capture_output=True)
         try:
             key.chmod(0o600)
         except OSError:
             pass
     modulus = subprocess.run([openssl, "rsa", "-in", str(key), "-noout", "-modulus"], check=True, capture_output=True, text=True).stdout
-    (_data_dir() / "firma_pubblica.json").write_text(json.dumps({"n": modulus.strip().split("=", 1)[1].lower(), "e": 65537}), encoding="utf-8")
+    modulus = modulus.strip().split("=", 1)[1].lower()
+    try:
+        same = not known or int(str(known.get("n")), 16) == int(modulus, 16)
+    except (TypeError, ValueError):
+        same = False
+    if not same:
+        raise ApiError(409, "Questa chiave privata non è quella dei pacchetti firmati finora (la chiave pubblica in data/firma_pubblica.json è un'altra): "
+                            "i launcher già collegati rifiuterebbero ogni pacchetto. Firma con la chiave di sempre.")
+    (_data_dir() / "firma_pubblica.json").write_text(json.dumps({"n": modulus, "e": 65537}), encoding="utf-8")
     out = {}
     for name in package_names():
         _, raw = bundle(name)
@@ -133,12 +156,16 @@ def signed(name):
 
 
 def ensure_signed():
-    """All'avvio: firma i pacchetti se la chiave è su questo server (demo e prove). Ritorna True se sono tutti firmati."""
+    """All'avvio: firma i pacchetti cambiati se la chiave privata è su questo server (demo, prove), oppure la prima volta, quando non c'è
+    ancora nessuna chiave. Tolta la chiave dal server non se ne crea mai una nuova: i pacchetti cambiati restano senza firma finché il
+    titolare non li firma dal suo computer (controlla-produzione lo dice). Ritorna True se sono tutti firmati."""
     try:
         if all(signed(n) for n in package_names()) and public_key():
             return True
         if config.get("SFB_SIGN_KEY") and not key_path().is_file():
             return False  # chiave tenuta altrove: si firma a mano con manage.py firma-pacchetti
+        if key_away():
+            return False  # chiave pubblica già data ai launcher, privata fuori dal server: si firma da lì
         sign_all()
         return True
     except (ApiError, OSError, subprocess.CalledProcessError, ValueError):

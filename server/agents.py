@@ -1,6 +1,7 @@
 """Motore degli agenti: scelta degli strumenti permessi, ciclo modello-strumenti, approvazioni."""
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 from datetime import datetime, timezone
@@ -90,17 +91,19 @@ def month_tokens(con, tenant_id):
                        (tenant_id, db.now()[:7])).fetchone()[0]
 
 
-def check_budget(con, tenant, model_id):
+def check_budget(con, tenant, model_id, extra=0):
+    """`extra`: token prenotati dalle altre richieste in corso dell'azienda (gateway.hold), che contano come già usati."""
     cap = tenant.get("monthly_token_cap") or 0
-    if cap and model_id != "locale" and month_tokens(con, tenant["id"]) >= cap:
+    if cap and model_id != "locale" and month_tokens(con, tenant["id"]) + extra >= cap:
         raise ApiError(402, "Tetto di consumo del mese raggiunto (%d token): gli agenti riprendono il mese prossimo, "
                             "oppure quando il gestore alza il tetto. Il modello «Locale» resta disponibile." % cap)
 
 
-def check_euro_cap(con, tenant, model_id):
-    """Il tetto di spesa del mese in euro (facoltativo, spento di default): conta testo e media dal registro delle chiamate."""
+def check_euro_cap(con, tenant, model_id, extra=0):
+    """Il tetto di spesa del mese in euro (facoltativo, spento di default): conta testo e media dal registro delle chiamate, più `extra`
+    (milionesimi di euro prenotati da richieste in corso o da lavori media già mandati al fornitore, non ancora scritti)."""
     cap = tenant.get("monthly_euro_cap_micro") or 0
-    if cap and model_id != "locale" and gateway.month_cost_micro(con, tenant["id"]) >= cap:
+    if cap and model_id != "locale" and gateway.month_cost_micro(con, tenant["id"]) + extra >= cap:
         raise ApiError(402, "Tetto di spesa del mese raggiunto (%s euro): gli agenti riprendono il mese prossimo, oppure quando il gestore "
                             "alza il tetto. Il modello «Locale» resta disponibile." % registry.money(cap))
 
@@ -215,6 +218,45 @@ def run_chat(con, tenant, user, agent_id, model_id, conversation_id, text, sourc
     except connectors.ConnectorError:
         tenant_keys = {}
     credits.check(con, tenant, model_id, tenant_keys)
+    with _spending(con, tenant, model_id, tenant_keys):
+        return _converse(con, tenant, user, agent_id, model_id, conversation_id, text, source, entitled, allowed, tenant_keys, used_before,
+                         euro_cap, spent_before)
+
+
+DEFAULT_CHAT_TOKENS = 8000  # stima di una chat quando l'azienda nel mese non ne ha ancora fatte con quel modello (sistema, strumenti, giri)
+
+
+def _spending(con, tenant, model_id, tenant_keys):
+    """La prenotazione di questa chat (gateway.hold), solo se l'azienda ha un tetto in token, un tetto in euro o i crediti: una stima di
+    quanto spenderà, presa insieme al controllo dei tetti contando le chat già in corso. Da sola una chat passa come prima; partite insieme,
+    vicino al tetto, le successive si fermano invece di sfondarlo tutte (prima dieci chat contemporanee spendevano dieci volte il tetto)."""
+    caps = (tenant.get("monthly_token_cap") or 0) or (tenant.get("monthly_euro_cap_micro") or 0)
+    if model_id == "locale" or not (caps or credits.applies(tenant, model_id, tenant_keys)):
+        return contextlib.nullcontext()
+    row = con.execute("SELECT AVG(input_tokens+output_tokens), COUNT(*) FROM usage WHERE tenant_id=? AND model=? AND substr(created_at,1,7)=?",
+                      (tenant["id"], model_id, db.now()[:7])).fetchone()
+    tokens = int(row[0]) if row and row[1] else DEFAULT_CHAT_TOKENS
+    amounts = {"token": tokens, "euro": gateway.estimate_micro(con, model_id, tokens),
+               "crediti": credits.cost(model_id, tokens) if credits.applies(tenant, model_id, tenant_keys) else 0}
+
+    def check(others):  # da sola (nessun'altra chat in corso) la chat ha già passato i controlli di sempre, qui sopra
+        try:
+            if others["token"]:
+                check_budget(con, tenant, model_id, others["token"])
+            if others["euro"]:
+                check_euro_cap(con, tenant, model_id, others["euro"])
+            if others["crediti"]:
+                credits.check(con, tenant, model_id, tenant_keys, others["crediti"])
+        except ApiError as e:
+            raise ApiError(e.status, BUSY)
+    return gateway.hold(tenant["id"], amounts, check)
+
+
+BUSY = ("Altre richieste dell'azienda sono ancora in corso e, contando quello che stanno spendendo, il tetto del mese (token, spesa o crediti) "
+        "è raggiunto: riprova quando sono finite.")
+
+
+def _converse(con, tenant, user, agent_id, model_id, conversation_id, text, source, entitled, allowed, tenant_keys, used_before, euro_cap, spent_before):
     conv_id = _conversation(con, tenant, user, agent_id, conversation_id)
     history = db.rows(con.execute(
         "SELECT role, content FROM (SELECT id, role, content FROM messages WHERE tenant_id=? AND conversation_id=? "

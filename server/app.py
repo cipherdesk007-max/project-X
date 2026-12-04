@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import select
+import shutil
 import socket
 import sqlite3
 import sys
@@ -1252,7 +1253,12 @@ def main():
     if mediacalls.start():
         print("Lavori di immagini e clip attivi: un passo alla volta, si controllano ogni %d secondi se non c'è altro da fare." % mediacalls.POLL)
     if not local.public_key():
-        print("ATTENZIONE: pacchetti locali non firmati (manca openssl): i computer dei clienti non potranno installarli.")
+        why = "manca openssl" if not shutil.which("openssl") else (
+            "SFB_SIGN_KEY indica una chiave che su questo server non c'è" if config.get("SFB_SIGN_KEY") else "la firma non è riuscita")
+        print("ATTENZIONE: pacchetti locali non firmati (%s): i computer dei clienti non potranno installarli." % why)
+    elif local.key_away() and not all(local.signed(n) for n in local.package_names()):
+        print("ATTENZIONE: pacchetti cambiati e non firmati. La chiave privata non è su questo server e il server non se ne crea una nuova: "
+              "firmali dal computer che la tiene (il comando esatto lo dice «python3 manage.py controlla-produzione»).")
     if scheduler.start():
         print("Lavori automatici attivi (controllo ogni %d secondi, fuso orario %s)." % (
             max(2, config.get_int("SFB_SCHEDULER_POLL", 20)), config.get("SFB_TZ", "Europe/Rome")))

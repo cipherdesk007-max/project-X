@@ -207,9 +207,24 @@ def require(con, tenant_id, name):
 
 # ---------- rete ----------
 
-def http_json(method, url, headers=None, body=None, timeout=30, form=None):
-    """Chiamata HTTP con risposta JSON. `body` viene mandato come JSON, `form` come modulo.
-    In caso di errore alza ConnectorError con .status (codice HTTP o None) e .detail (testo della risposta)."""
+SECRET_NAMES = ("token", "secret", "password", "key", "code")  # nomi di campi e parametri che portano un segreto
+
+
+def request_secrets(url, headers=None, form=None, extra=()):
+    """I segreti che una richiesta porta con sé: chiavi nelle intestazioni, campi del modulo e parametri dell'indirizzo con un nome da
+    segreto (client_secret, refresh_token, code...), più quelli indicati da chi chiama (un token dentro il percorso, come per Telegram)."""
+    from . import llm
+    out = list(llm.header_secrets(headers)) + [str(x or "") for x in extra]
+    pairs = list((form or {}).items()) + urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query)
+    out += [str(v or "") for k, v in pairs if any(w in str(k).lower() for w in SECRET_NAMES)]
+    return out
+
+
+def http_json(method, url, headers=None, body=None, timeout=30, form=None, secrets=()):
+    """Chiamata HTTP con risposta JSON. `body` viene mandato come JSON, `form` come modulo. `secrets`: segreti che stanno nell'indirizzo
+    fuori dai parametri (il token di Telegram nel percorso), da togliere da un errore come quelli delle intestazioni e del modulo.
+    In caso di errore alza ConnectorError con .status (codice HTTP o None) e .detail (testo della risposta, senza i nostri segreti)."""
+    from . import llm
     data = None
     hdrs = {"Accept": "application/json", "User-Agent": "Alvea/1.0"}
     if form is not None:
@@ -225,12 +240,18 @@ def http_json(method, url, headers=None, body=None, timeout=30, form=None):
             raw = r.read(2000000)
         return json.loads(raw.decode("utf-8")) if raw else {}
     except urllib.error.HTTPError as e:
-        detail = e.read(600).decode("utf-8", "replace")
+        # un servizio può ripetere nell'errore quello che ha ricevuto: l'errore finisce all'agente, nel registro delle azioni, nell'esportazione
+        detail = llm.hide_secrets(e.read(600).decode("utf-8", "replace"), request_secrets(url, headers, form, secrets))
         err = ConnectorError("Il servizio ha risposto %d: %s" % (e.code, detail[:300]))
         err.status, err.detail = e.code, detail
         raise err
     except (urllib.error.URLError, socket.timeout, OSError) as e:
-        raise ConnectorError("Servizio non raggiungibile: %s" % getattr(e, "reason", e))
+        raise ConnectorError("Servizio non raggiungibile: %s" % llm.hide_secrets(getattr(e, "reason", e), request_secrets(url, headers, form, secrets)))
+    except http.client.InvalidURL:
+        # il messaggio di Python ripete l'indirizzo intero, con il token che c'è dentro: non deve finire in un errore né nel registro del server
+        raise ConnectorError("Indirizzo del servizio non valido: un valore del collegamento contiene spazi o caratteri non ammessi.")
+    except http.client.HTTPException:
+        raise ConnectorError("Il servizio ha dato una risposta non leggibile.")
     except ValueError:
         raise ConnectorError("Il servizio ha dato una risposta non leggibile.")
 
@@ -255,6 +276,23 @@ def check_mail_hosts(name, cfg):
             raise ConnectorError("La porta «%s» non è valida." % port[:10])
 
 
+NAT64 = bytes.fromhex("0064ff9b0000000000000000")  # 64:ff9b::/96, il prefisso noto del NAT64
+
+
+def public_address(ip):
+    """Vero se l'indirizzo (ipaddress) è pubblico su Internet. Un IPv6 che porta dentro un IPv4 vale quanto quell'IPv4: ipaddress dice
+    «pubblici» ::7f00:1 (IPv4 compatibile) e 64:ff9b::a00:1 (NAT64), ma dietro un gateway NAT64 il secondo arriva a 10.0.0.1, nella rete
+    interna. Anche un indirizzo multicast non è un server da cui scaricare."""
+    if not ip.is_global or ip.is_multicast:
+        return False
+    if ip.version == 6:
+        inner = [x for x in (ip.ipv4_mapped, ip.sixtofour) if x is not None] + list(ip.teredo or ())
+        if ip.packed[:12] in (b"\x00" * 12, NAT64):
+            inner.append(ipaddress.IPv4Address(ip.packed[12:]))
+        return all(public_address(x) for x in inner)
+    return True
+
+
 def _public_ip(host):
     """Risolve il nome una volta sola e ritorna un indirizzo pubblico. Rifiuta reti interne e riservate."""
     if config.get("SFB_ALLOW_PRIVATE_HOSTS") == "1":  # solo per provare in locale: mai in produzione
@@ -264,7 +302,7 @@ def _public_ip(host):
     except (socket.gaierror, UnicodeError):
         raise ConnectorError("Indirizzo non trovato.")
     ips = [ipaddress.ip_address(info[4][0].split("%")[0]) for info in infos]
-    if not ips or any(not ip.is_global for ip in ips):
+    if not ips or any(not public_address(ip) for ip in ips):
         raise ConnectorError("Indirizzo non consentito: rete interna o riservata.")
     return str(ips[0])
 
@@ -342,7 +380,7 @@ def telegram_send(cfg, text, chat_id=None):
     if not chat:
         raise ConnectorError("Manca la chat di destinazione: indicala o imposta la chat predefinita.")
     base = config.get("TELEGRAM_API_BASE", "https://api.telegram.org")
-    res = http_json("POST", "%s/bot%s/sendMessage" % (base, cfg["bot_token"]), body={"chat_id": chat, "text": text})
+    res = http_json("POST", "%s/bot%s/sendMessage" % (base, cfg["bot_token"]), body={"chat_id": chat, "text": text}, secrets=(cfg["bot_token"],))
     if not res.get("ok"):
         raise ConnectorError("Telegram ha rifiutato il messaggio.")
     return "Messaggio Telegram inviato alla chat %s." % chat
@@ -350,7 +388,7 @@ def telegram_send(cfg, text, chat_id=None):
 
 def telegram_updates(cfg, limit=10):
     base = config.get("TELEGRAM_API_BASE", "https://api.telegram.org")
-    res = http_json("GET", "%s/bot%s/getUpdates?limit=%d" % (base, cfg["bot_token"], limit))
+    res = http_json("GET", "%s/bot%s/getUpdates?limit=%d" % (base, cfg["bot_token"], limit), secrets=(cfg["bot_token"],))
     out = []
     for u in res.get("result", [])[-limit:]:
         m = u.get("message") or {}

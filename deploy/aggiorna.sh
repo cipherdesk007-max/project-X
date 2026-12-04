@@ -22,7 +22,8 @@ echo "== Pacchetti per i computer dei clienti"
 if python3 -c 'import sys; from server import config, local; config.load_env(); sys.exit(0 if local.key_path().is_file() else 1)'; then
   python3 manage.py firma-pacchetti | sed -n 1p
 else
-  echo "La chiave di firma non è su questo server: firma i pacchetti dal computer che la tiene (python3 manage.py firma-pacchetti --chiave …)."
+  echo "La chiave di firma non è su questo server (e il server non se ne crea una nuova): firma i pacchetti dal computer che la tiene"
+  echo "(python3 manage.py firma-pacchetti --chiave …) e copia qui data/firma_pubblica.json e data/firme_pacchetti.json."
 fi
 chown -R alvea: data storage .env
 chmod 600 .env

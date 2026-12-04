@@ -57,8 +57,9 @@ def balance(con, tenant, now=None):
     return {"included": inc, "included_left": left, "extra": extra, "available": left + extra, "resets_on": resets_on(now)}
 
 
-def check(con, tenant, model_id, tenant_keys=None):
-    if applies(tenant, model_id, tenant_keys) and balance(con, tenant)["available"] <= 0:
+def check(con, tenant, model_id, tenant_keys=None, extra=0):
+    """`extra`: crediti prenotati dalle altre richieste in corso dell'azienda (gateway.hold), che contano come già scalati."""
+    if applies(tenant, model_id, tenant_keys) and balance(con, tenant)["available"] - extra <= 0:
         raise ApiError(402, "Crediti finiti: quelli inclusi nel pacchetto si ricaricano il %s. Un amministratore può comprarne altri "
                             "nella scheda Crediti. Il modello «Locale» e le chiavi proprie dell'azienda non consumano crediti."
                        % "/".join(reversed(resets_on().split("-"))))

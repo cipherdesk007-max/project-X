@@ -59,7 +59,7 @@ sudo python3 manage.py firma-pacchetti
 
 Va rifatto ogni volta che aggiorni il codice. **Prima di avere clienti veri** sposta `data/firma_privata.pem` su un altro computer e firma da lì con `--chiave`, poi copia sul server `data/firma_pubblica.json` e `data/firme_pacchetti.json`: se la chiave resta sul server, chi entra nel server può mandare codice ai computer dei clienti.
 
-**Attenzione:** oggi, se la chiave non è sul server, il server se ne crea una nuova da solo quando rilanci `installa.sh` e al primo riavvio dopo un aggiornamento che cambia i pacchetti. `controlla-produzione` lo segnala come «DA FARE».
+**Attenzione:** una volta tolta la chiave dal server, il server non se ne crea mai una nuova: né all'avvio, né rilanciando `installa.sh` o `aggiorna.sh`, né con `firma-pacchetti` lanciato sul server (che si ferma con un errore). È voluto: i launcher già collegati tengono la chiave pubblica di sempre e rifiuterebbero i pacchetti firmati con un'altra. Quando un aggiornamento cambia i pacchetti, finché non li firmi dal tuo computer i launcher non ricevono le versioni nuove: `controlla-produzione` lo segnala come «DA FARE» e ti scrive il comando. Dal tuo computer, con la stessa versione del codice: `python3 manage.py firma-pacchetti --chiave /percorso/firma_privata.pem`, poi copia sul server `data/firma_pubblica.json` e `data/firme_pacchetti.json` (non serve riavviare). Se indichi una chiave diversa da quella di sempre, `firma-pacchetti` si ferma invece di firmare.
 
 ## 5. (A mano) HTTPS e avvio automatico
 

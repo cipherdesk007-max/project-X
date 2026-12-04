@@ -18,6 +18,7 @@ import json
 import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import config
@@ -117,14 +118,52 @@ def _pause(attempt, retry_after=None):
     return asked if 0 < asked <= 10 else PAUSES[attempt]
 
 
-def _hide(text, headers):
+HIDDEN = "[chiave nascosta]"
+
+
+def hide_secrets(text, secrets, limit=None):
+    """Toglie da un testo scritto da un fornitore le chiavi che gli abbiamo mandato, poi (se c'è `limit`) lo accorcia. In quest'ordine:
+    accorciando prima, una chiave a cavallo del taglio lascerebbe fuori il suo inizio. Si toglie anche la chiave ripetuta in un'altra forma
+    (dentro un JSON, con «\\/», codificata con %) e l'inizio di una chiave rimasto in fondo al pezzo di risposta che si legge."""
+    text = str(text or "")
+    for secret in secrets:
+        secret = str(secret or "")
+        if len(secret) < 8:
+            continue
+        forms = {secret, json.dumps(secret)[1:-1], secret.replace("/", "\\/"), urllib.parse.quote(secret, safe=""), urllib.parse.quote_plus(secret)}
+        for form in sorted(forms, key=len, reverse=True):
+            text = text.replace(form, HIDDEN)
+        for n in range(len(secret) - 1, 7, -1):
+            if text.endswith(secret[:n]):
+                text = text[:-n] + HIDDEN
+                break
+    return text[:limit] if limit else text
+
+
+def header_secrets(headers):
+    """Le chiavi che una richiesta porta nelle intestazioni (Authorization senza «Bearer »/«Key », x-api-key, xi-api-key e simili)."""
+    out = []
+    for name, value in (headers or {}).items():
+        low = str(name).lower()
+        if low == "authorization" or any(w in low for w in ("key", "token", "secret")):
+            value = str(value or "")
+            out.append(value.split(" ", 1)[1] if value.startswith(("Bearer ", "Key ", "Basic ")) else value)
+    return out
+
+
+def _hide(text, headers, limit=None):
     """Un fornitore può ripetere la chiave nel suo messaggio d'errore: lì non deve restare (finirebbe nel registro e a chi lavora)."""
-    for name in ("x-api-key", "Authorization"):
-        value = str(headers.get(name) or "")
-        value = value[7:] if value.startswith("Bearer ") else value
-        if len(value) >= 8:
-            text = text.replace(value, "[chiave nascosta]")
-    return text
+    return hide_secrets(text, header_secrets(headers), limit)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):  # un reindirizzamento diventa un errore: la chiave non segue l'indirizzo nuovo
+        return None
+
+
+# Le chiamate ai modelli non seguono i reindirizzamenti: urllib li seguirebbe portandosi dietro l'intestazione con la chiave, verso
+# qualunque indirizzo scelto dal fornitore (anche della rete interna, come 169.254.169.254).
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _post(url, headers, body):
@@ -133,14 +172,14 @@ def _post(url, headers, body):
         last = attempt == len(PAUSES)
         req = urllib.request.Request(url, data=data, method="POST", headers=dict({"Content-Type": "application/json"}, **headers))
         try:
-            with urllib.request.urlopen(req, timeout=timeout()) as r:
+            with _OPENER.open(req, timeout=timeout()) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             detail = e.read(800).decode("utf-8", "replace")
             if e.code in RETRY_STATUS and not last:
                 time.sleep(_pause(attempt, e.headers.get("Retry-After")))
                 continue
-            err = LLMError("Il modello ha risposto con errore %d: %s" % (e.code, _hide(detail[:400], headers)))
+            err = LLMError("Il modello ha risposto con errore %d: %s" % (e.code, _hide(detail, headers, 400)))
             err.status = e.code
             raise err
         except (urllib.error.URLError, socket.timeout, OSError) as e:

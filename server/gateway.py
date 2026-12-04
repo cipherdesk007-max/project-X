@@ -29,12 +29,21 @@ il lavoro: connessione caduta dopo l'invio) non fa mai cambiare fornitore: si ri
 
 Tetto di spesa in euro (facoltativo, per azienda, spento di default): conta il costo stimato di tutte le chiamate del mese, testo e media
 (month_cost_micro). Con il tetto acceso un fornitore senza prezzo non serve quell'azienda, tranne il modello «Locale», che non costa.
+
+Richieste contemporanee e tetti (hold): il controllo di un tetto guarda quanto è già scritto, ma una chat o una voce in corso ha già speso
+senza averlo ancora scritto. Senza altro, dieci richieste partite nello stesso istante passavano tutte il controllo (provato: dieci volte
+il tetto in token, otto volte il tetto in euro). Per questo chi sta per spendere prenota una stima (token, euro, crediti) e il controllo,
+fatto insieme alla prenotazione, conta anche le prenotazioni delle altre richieste in corso della stessa azienda. Le prenotazioni stanno
+in memoria: il server è un processo solo, e dopo un riavvio non c'è niente in corso.
 """
 from __future__ import annotations
 
+import collections
+import contextlib
 import json
 import sqlite3
 import sys
+import threading
 
 from . import audit, config, db, llm, news, registry
 from .llm import LLMError
@@ -210,6 +219,57 @@ def month_cost_micro(con, tenant_id):
     Le chiamate senza prezzo non entrano (il loro costo non si conosce); quelle della Prova dei modelli sono della piattaforma."""
     return con.execute("SELECT COALESCE(SUM(cost_micro),0) FROM model_calls WHERE tenant_id=? AND purpose='clienti' AND substr(created_at,1,7)=?",
                        (tenant_id, db.now()[:7])).fetchone()[0]
+
+
+# ---------- prenotazioni di spesa delle richieste in corso ----------
+
+_holds = {}                                    # azienda -> {numero: {"token": n, "euro": milionesimi, "crediti": n}}
+_hold_locks = collections.defaultdict(threading.Lock)
+_holds_lock = threading.Lock()
+_hold_count = [0]
+HELD = ("token", "euro", "crediti")
+
+
+def held(tenant_id):
+    """Quanto prenotano adesso le richieste in corso dell'azienda: {"token", "euro", "crediti"}."""
+    with _holds_lock:
+        mine = list(_holds.get(tenant_id, {}).values())
+    return {w: sum(h.get(w, 0) or 0 for h in mine) for w in HELD}
+
+
+@contextlib.contextmanager
+def hold(tenant_id, amounts, check=None):
+    """Prenota `amounts` per la durata del blocco. Prima, sotto il lucchetto dell'azienda, `check(altri)` riceve quanto prenotano le altre
+    richieste in corso e alza un errore se, contandole, un tetto è già raggiunto: controllo e prenotazione sono una cosa sola, così due
+    richieste della stessa azienda partite insieme non passano tutte e due prima che una abbia speso. Le altre aziende non aspettano."""
+    with _holds_lock:
+        lock = _hold_locks[tenant_id]
+    with lock:
+        if check is not None:
+            check(held(tenant_id))
+        with _holds_lock:
+            _hold_count[0] += 1
+            key = _hold_count[0]
+            _holds.setdefault(tenant_id, {})[key] = {w: int(amounts.get(w) or 0) for w in HELD}
+    try:
+        yield key
+    finally:
+        with _holds_lock:
+            mine = _holds.get(tenant_id, {})
+            mine.pop(key, None)
+            if not mine:
+                _holds.pop(tenant_id, None)
+
+
+def estimate_micro(con, alias, tokens):
+    """Costo stimato di `tokens` token con il primo fornitore dell'alias che ha un prezzo, in milionesimi di euro (0 se nessuno ha prezzo)."""
+    for r in registry.serving(registry.routes(con, alias)):
+        if r["price_micro"] is None:
+            continue
+        if r["unit"] == "token":
+            return cost_micro(r, tokens // 2, tokens - tokens // 2) or 0
+        return r["price_micro"] * 2  # «richiesta»: di solito una o due chiamate per chat
+    return 0
 
 
 def _notice(con, alias, row, err, caller=None, nxt=None):

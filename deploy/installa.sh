@@ -101,7 +101,14 @@ else
 fi
 
 passo "4/7 Pacchetti per i computer dei clienti"
-python3 manage.py firma-pacchetti | sed -n 1p
+# La chiave si crea qui solo alla prima installazione. Se la chiave pubblica c'è già e la privata è stata portata fuori dal server, non se ne
+# crea una nuova: i launcher già collegati rifiuterebbero i pacchetti firmati con un'altra.
+if python3 -c 'import sys; from server import config, local; config.load_env(); sys.exit(1 if local.key_away() else 0)'; then
+  python3 manage.py firma-pacchetti | sed -n 1p
+else
+  echo "La chiave di firma non è su questo server: non ne creo una nuova. Se i pacchetti sono cambiati, firmali dal computer che la tiene"
+  echo "(python3 manage.py firma-pacchetti --chiave /percorso/firma_privata.pem) e copia qui data/firma_pubblica.json e data/firme_pacchetti.json."
+fi
 mkdir -p storage
 
 if [ "$PROVA" = 0 ]; then
