@@ -110,6 +110,25 @@ CREATE INDEX IF NOT EXISTS ix_audit_tenant ON audit(tenant_id, id);
 CREATE INDEX IF NOT EXISTS ix_messages_conv ON messages(tenant_id, conversation_id, id);
 CREATE INDEX IF NOT EXISTS ix_approvals_tenant ON approvals(tenant_id, status, id);
 CREATE INDEX IF NOT EXISTS ix_leads_tenant ON leads(tenant_id, id);
+-- Registro dei modelli (registry.py): una riga per ogni fornitore di un alias, nell'ordine di prova. È della piattaforma: tenant_id è
+-- sempre 0. La colonna c'è perché esportazione e cancellazione di un'azienda (tenantdata.py) passano da ogni tabella con tenant_id,
+-- e il vincolo fa sì che qui non possa mai finire una riga (con la sua chiave) di un'azienda.
+CREATE TABLE IF NOT EXISTS model_routes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL DEFAULT 0 CHECK(tenant_id = 0),
+  alias TEXT NOT NULL, position INTEGER NOT NULL, provider TEXT NOT NULL, adapter TEXT NOT NULL, kind TEXT NOT NULL,
+  base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', secret TEXT NOT NULL DEFAULT '', secret_encrypted INTEGER NOT NULL DEFAULT 0,
+  unit TEXT NOT NULL, price_micro INTEGER, price_out_micro INTEGER, status TEXT NOT NULL, builtin TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_model_routes_alias ON model_routes(alias, position, id);
+-- Ogni chiamata a un modello passata dal gateway: chi ha risposto, i tentativi falliti prima, quanto ha consumato e il costo stimato
+-- (in milionesimi di euro; NULL = il fornitore non ha un prezzo nel registro). tenant_id 0 = chiamate della piattaforma (Prova dei modelli).
+CREATE TABLE IF NOT EXISTS model_calls(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL, user_id INTEGER, purpose TEXT NOT NULL DEFAULT 'clienti',
+  alias TEXT NOT NULL, kind TEXT NOT NULL, route_id INTEGER, provider TEXT NOT NULL DEFAULT '', adapter TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+  unit TEXT NOT NULL DEFAULT '', units REAL NOT NULL DEFAULT 0, cost_micro INTEGER, fallback TEXT NOT NULL DEFAULT '[]',
+  error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_model_calls_tenant ON model_calls(tenant_id, created_at);
 """
 
 
@@ -195,8 +214,9 @@ def init(con):
         have = [r[1] for r in con.execute("PRAGMA table_info(%s)" % table)]
         if column not in have:
             con.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, decl))
-    from . import team  # import qui: team usa questo modulo
+    from . import registry, team  # import qui: usano questo modulo
     team.backfill(con)
+    registry.seed(con)  # le quattro righe di sempre del registro dei modelli, se mancano
 
 
 def rows(cur):

@@ -119,12 +119,32 @@ Entra come gestore: sotto l'elenco delle aziende c'è **Impostazioni della piatt
 
 **Come sapere che funziona, dopo aver scritto una chiave.** Sempre da gestore, nella **Console** ci sono due pulsanti fatti per questo (non provati con servizi veri):
 
-- **Prova dei modelli**: manda una domanda vera a ogni modello che ha una chiave e poi gli fa usare uno strumento, come fanno gli agenti quando mandano un'email o scrivono un lead. Costa pochi token. Se la chiave o il nome del modello sono sbagliati lo leggi lì, con la risposta del fornitore.
+- **Prova dei modelli**: manda una domanda vera a ogni fornitore del Registro dei modelli che ha una chiave (anche a quelli «in prova», qui sotto) e poi gli fa usare uno strumento, come fanno gli agenti quando mandano un'email o scrivono un lead. Costa pochi token. Se la chiave o il nome del modello sono sbagliati lo leggi lì, con la risposta del fornitore.
 - **Prova dei servizi**: controlla posta (fa l'accesso, non spedisce niente), ricerca, Stripe (la chiave e ogni prezzo `price_…` che hai scritto) e Google (per Google guarda solo che l'ID sia scritto giusto), con chiamate che non costano. Per Stripe ti ripete l'indirizzo del webhook e gli eventi da accendere.
 
 Due cose su **Kimi**: il modello di partenza (`kimi-k3`) ragiona sempre prima di rispondere e, se non gli dici niente, al massimo: risposte migliori ma più lente e più care (non provato con servizi veri). Nel gruppo Modelli puoi scrivere `low` nel campo «Kimi: quanto ragiona» per i lavori d'ufficio, e alzare i **secondi di attesa** se un modello ti risponde spesso «non ha risposto entro 120 secondi».
 
 Quello che salvi vale subito, senza riavviare, e vale più del file `.env`. Chiavi e password non vengono mai rimostrate: vedi solo «impostata». Nel file `.env` restano obbligatorie solo le prime quattro righe del punto 3 e `SFB_SECRET_KEY` (la scrive lo script): senza `SFB_SECRET_KEY` il pannello rifiuta di salvare chiavi e password.
+
+### Registro dei modelli: aggiungere un modello dal pannello
+
+Gli agenti non chiamano mai un fornitore preciso: chiamano un **alias**, cioè il nome di un ruolo. I quattro modelli che le aziende scelgono nella chat sono alias: `claude`, `kimi`, `chatgpt` e `locale`. Nel pannello del gestore, sotto la Console, c'è il **Registro dei modelli**: lì decidi quali fornitori servono ogni alias e in che ordine. Se il primo non risponde, il server passa da solo al successivo (non provato con servizi veri: solo con fornitori finti).
+
+Per aggiungere un fornitore, nel riquadro **Aggiungi un fornitore**:
+
+1. **Alias**: `claude` (o `kimi`, `chatgpt`) per dare a quel modello un fornitore in più, per esempio di riserva; oppure un nome nuovo, come `chat-standard`, per un ruolo nuovo. All'alias `locale` non si aggiungono fornitori: è il modello sul computer dell'azienda o accanto al server, e non entra nel tetto di consumo.
+2. **Tipo di API**: «Messages di Anthropic» per i servizi di Anthropic; «Chat Completions» per Kimi, ChatGPT, Ollama e i servizi compatibili.
+3. **Nome del fornitore**: un nome che vedi solo tu, per riconoscerlo nel registro.
+4. **Tipo**: «Testo», oppure «Testo e immagini (visione)» se il modello legge anche le immagini. Immagini, video, voce e trascrizione si vedono nell'elenco ma non si possono ancora scegliere: i loro collegamenti arrivano con un prossimo aggiornamento.
+5. **Indirizzo**, **nome del modello** (come lo chiama il fornitore, copiato dal suo sito) e **chiave**. L'indirizzo deve iniziare con `https://`; `http://` va bene solo per un servizio nella tua rete, come Ollama. La chiave si salva cifrata e non viene più mostrata: vedi solo «impostata». Senza la chiave di cifratura del server il registro non la salva (fa eccezione la demo con la scappatoia delle prove, e quella chiave fuori dalla demo non vale).
+6. **Prezzo per unità**, in euro: per i testi l'unità è un milione di token, e i token in uscita possono avere un prezzo a parte. Se non lo sai lascialo vuoto: il registro nasce senza prezzi, e finché manca il costo stimato delle chiamate resta vuoto e il pannello scrive «prezzo mancante».
+7. Un fornitore nuovo nasce **«in prova»**: le aziende non lo usano. Nella Console premi **Prova dei modelli**: se risponde bene, torna al registro, premi **Modifica**, mettilo **«Attivo»** e scegli la **posizione** (1 = il primo che si prova; chi c'era scala di un posto).
+
+Quando un fornitore non risponde si passa al successivo dello stesso alias solo se il guasto è suo: troppe richieste, server in errore, attesa scaduta, connessione caduta, chiave rifiutata, modello o indirizzo sbagliato. Se è sbagliata la richiesta (errore 400) no: lo stesso errore arriverebbe da tutti. E non si cambia fornitore a metà di un lavoro con gli strumenti: lo finisce chi l'ha cominciato, o la richiesta si ferma con il suo errore. Ogni cambio resta scritto in fondo al registro, in **Ultimi cambi di fornitore ed errori**.
+
+I quattro fornitori di sempre restano legati al gruppo «Modelli» delle Impostazioni: chiave, indirizzo e nome del modello si cambiano lì, come prima. Dal registro ne cambi nome, tipo, unità, prezzi, stato e posizione; non si tolgono. «In dismissione» vuol dire che un fornitore risponde solo se quelli attivi non rispondono.
+
+Attenzione alla demo: con `SFB_DEMO=1` i quattro di sempre rispondono con il modello finto, ma un fornitore aggiunto dal registro risponde davvero, dal suo indirizzo e con la sua chiave. In demo non mettere chiavi vere.
 
 ### Facebook e Instagram
 
@@ -284,4 +304,5 @@ python3 -m server             # poi apri http://127.0.0.1:8787
 - Inglese da far rileggere a una persona madrelingua; le pagine legali in inglese sono una traduzione di cortesia (fa fede l'italiano).
 - Fatture: Stripe incassa e manda la ricevuta, ma la fattura elettronica italiana (SDI) la fai ancora tu o il commercialista.
 - Prove con servizi veri: fin qui modelli, Google, posta, Telegram, Stripe, Facebook e Instagram sono stati provati solo con servizi finti; WhatsApp e Shopify nemmeno con quelli (per WhatsApp è provata solo la richiesta di approvazione).
+- Registro dei modelli: immagini, video, voce e trascrizione hanno già il loro posto, ma non ancora i collegamenti ai fornitori; il tetto di spesa in euro per azienda non c'è ancora (resta il tetto in token); i prezzi si scrivono a mano, in euro.
 - LinkedIn: l'agente prepara le bozze, non pubblica.

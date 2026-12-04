@@ -14,7 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import (agents, audit, auth, billing, catalog, config, connectors, console, credits, db, fake_llm, google, i18n, legal, llm, local, media, memory, news, office, ops,
-               pricing, registration, scheduler, settings, site, social, team, twofactor)
+               pricing, registration, registry, scheduler, settings, site, social, team, twofactor)
 from .errors import ApiError
 
 MAX_BODY = 1000000
@@ -187,7 +187,7 @@ def _models(q, keys=None):
         except connectors.ConnectorError:
             keys = {}
     own_only = not q.tenant.get("platform_keys", 1)
-    return [{"id": m["id"], "name": m["name"], "configured": llm.configured(m["id"], keys, not own_only) or (
+    return [{"id": m["id"], "name": m["name"], "configured": llm.configured(m["id"], keys, not own_only, q.con) or (
                  m["id"] == "locale" and bool(local.online_device(q.con, q.tenant["id"], "modello")))}
             for m in team.models_for(q.con, q.tenant)]
 
@@ -213,7 +213,7 @@ def _agent_status(con, tenant):
         elif a == "calendario":
             out[a] = "Google Calendar" if "calendario" in granted else "Calendario interno"
         elif a == "chatgpt":
-            out[a] = "Collegato" if llm.configured("chatgpt", keys, shared) else "Da collegare"
+            out[a] = "Collegato" if llm.configured("chatgpt", keys, shared, con) else "Da collegare"
         elif a in ("facebook", "instagram"):  # senza la pagina collegata l'agente lavora lo stesso, ma si ferma alla bozza
             out[a] = "Collegato" if social.has(con, tid, a) else "Solo bozze"
         elif a in ("marketing", "linkedin", "voce", "ascolto", "contenuti"):
@@ -638,10 +638,17 @@ def r_connector_delete(q):
 
 
 def r_admin_settings(q):
-    return settings.view(q.con)
+    """Impostazioni della piattaforma e, sotto «models», il registro dei modelli (senza chiavi: si vede solo se ci sono)."""
+    return dict(settings.view(q.con), models=registry.view(q.con))
 
 
 def r_admin_settings_save(q):
+    """Salva impostazioni ({"values": {...}}) oppure un fornitore del registro dei modelli ({"model_route": {...}}): una cosa per volta.
+    Il registro passa da qui e non da rotte sue perché l'elenco delle rotte e dei permessi è una decisione scritta (tests/test_v16.py)."""
+    if "model_route" in q.body:
+        if "values" in q.body:
+            raise ApiError(400, "Una cosa per volta: impostazioni oppure registro dei modelli.")
+        return registry.apply(q.con, q.user, q.body.get("model_route"))
     return settings.save(q.con, q.user, q.body.get("values"))
 
 

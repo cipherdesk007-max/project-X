@@ -180,13 +180,35 @@ def production_report():
     out, url = [], config.get("SFB_PUBLIC_URL", "")
     def add(ok, good, bad, block=True):
         out.append(("OK", good) if ok else ("DA FARE" if block else "CONSIGLIO", bad))
+    plain, unpriced, registered = {}, [], False  # dal registro dei modelli e dai segreti salvati nel database
+    if config.db_path().is_file():
+        import sqlite3
+        from server import connectors, db, gateway, registry
+        con = db.connect()
+        try:
+            plain = registry.plaintext_secrets(con)
+            unpriced = registry.missing_prices(con)
+            registered = any(gateway.route_ready(r) for r in registry.all_rows(con) if not r["builtin"])
+        except sqlite3.Error:
+            pass  # database di una versione precedente
+        con.close()
+    from server import connectors
     add(not config.demo_mode(), "Modalità demo spenta: rispondono i modelli veri.", "SFB_DEMO=1: risponde il modello finto. Metti SFB_DEMO=0 nel file .env.")
     add(url.startswith("https://"), "Indirizzo pubblico in HTTPS: %s" % url, "SFB_PUBLIC_URL deve essere l'indirizzo https del server (ora: %s). Vedi deploy/Caddyfile." % (url or "vuoto"))
     add(config.get("SFB_HOST", "127.0.0.1") == "127.0.0.1" and config.get("SFB_TRUST_PROXY", "0") == "1",
         "Il server ascolta solo in locale, dietro il proxy.", "Con il proxy davanti servono SFB_HOST=127.0.0.1 e SFB_TRUST_PROXY=1, altrimenti i limiti per indirizzo non funzionano.")
-    add(any(config.get(k) for k in ("ANTHROPIC_API_KEY", "MOONSHOT_API_KEY", "OPENAI_API_KEY", "OLLAMA_BASE_URL")),
+    add(any(config.get(k) for k in ("ANTHROPIC_API_KEY", "MOONSHOT_API_KEY", "OPENAI_API_KEY", "OLLAMA_BASE_URL")) or registered,
         "Almeno un modello è configurato.", "Nessun modello: scrivi almeno una chiave nel pannello del gestore, Impostazioni, gruppo «Modelli» (oppure l'indirizzo di Ollama).")
     add(bool(config.get("SFB_SECRET_KEY")), "Le credenziali dei collegamenti sono cifrate.", "Manca SFB_SECRET_KEY: le credenziali dei clienti resterebbero in chiaro nel database.")
+    add(not connectors.plaintext_escape(), "La scappatoia delle prove per salvare segreti in chiaro è spenta.",
+        "SFB_ALLOW_PLAINTEXT_TOKENS=1 è acceso: è la scappatoia delle prove per salvare chiavi e accessi senza cifratura. In produzione va spenta sul server, "
+        "togliendo quella riga dal file .env (di proposito non si cambia dal pannello).")
+    add(not sum(plain.values()), "Nessun segreto salvato in chiaro nel database.",
+        "Segreti salvati in chiaro nel database: %d nel registro dei fornitori, %d nelle impostazioni della piattaforma, %d nei collegamenti delle aziende. "
+        "Con la cifratura attiva vanno riscritti: dal pannello del gestore, o dalle aziende nella scheda Collegamenti." % (plain.get("registro", 0), plain.get("impostazioni", 0), plain.get("collegamenti", 0)))
+    add(not unpriced, "Ogni fornitore del registro dei modelli ha un prezzo.",
+        "Fornitori senza prezzo nel registro dei modelli (%d: %s): il costo stimato delle loro chiamate resta vuoto. Il prezzo si scrive nel pannello, "
+        "sezione «Registro dei modelli»." % (len(unpriced), ", ".join(unpriced[:8]) + (", …" if len(unpriced) > 8 else "")), block=False)
     add(bool(local.public_key()) and all(local.signed(n) for n in local.package_names()), "Pacchetti locali firmati.",
         "Pacchetti locali non firmati: esegui «python3 manage.py firma-pacchetti» (serve openssl).")
     add(not local.key_path().is_file(), "La chiave privata di firma non è su questo server.",
@@ -329,41 +351,59 @@ def cmd_collaudo(args):
 
 
 def model_check():
-    """Manda una domanda vera a ogni modello che ha una chiave: dice se risponde, in quanto tempo e con quanti token.
-    Ritorna [(stato, testo)] con stato 'OK', 'ERRORE' oppure '-' (non configurato). Consuma pochi token per modello."""
+    """Manda una domanda vera a ogni fornitore del registro dei modelli che è configurato, uno per uno e qualunque sia il suo stato (anche
+    «in prova»): dice se risponde, in quanto tempo e con quanti token, poi gli fa fare il giro con uno strumento.
+    Ritorna [(stato, testo)] con stato 'OK', 'ERRORE', 'ATTENZIONE' oppure '-' (non configurato). Consuma pochi token per fornitore."""
     import time
-    from server import llm, settings
+    from server import gateway, llm, registry, settings
     config.load_env()
+    con = None
     if config.db_path().is_file():
         con = db.connect()
         try:
             settings.load(con)  # le chiavi scritte nel pannello valgono più del file
         except Exception:
             pass
-        con.close()
     if config.demo_mode() and not llm.DEMO_BASE:
         from server import fake_llm
         llm.DEMO_SERVER, llm.DEMO_BASE = fake_llm.start()
+    names = {m["id"]: m["name"] for m in catalog.load()["models"]}
     out = []
-    for m in catalog.load()["models"]:
-        s = llm.settings(m["id"], None, True)
-        if not llm.configured(m["id"], None, True):
-            out.append(("-", "%s: non configurato (manca %s)." % (m["name"], s["key_name"])))
-            continue
-        started = time.time()
-        try:
-            res = llm.chat(m["id"], "Sei un controllo tecnico. Rispondi con una sola parola.", [{"role": "user", "content": "Scrivi soltanto: ok"}], [], None, True)
-            tokens = sum(res.get("usage") or (0, 0))
-            out.append(("OK", "%s (%s): ha risposto «%s» in %.1f secondi%s." % (m["name"], s["model"], " ".join(str(res.get("text") or "").split())[:60], time.time() - started,
-                                                                            ", %d token" % tokens if tokens else "")))
-        except llm.LLMError as e:
-            out.append(("ERRORE", "%s (%s): %s" % (m["name"], s["model"] or "nessun nome di modello", str(e)[:300])))
-            continue
-        out.append(_tool_round(llm, m, s))
+    try:
+        rows = registry.all_rows(con)
+        count = {}
+        for r in rows:
+            count[r["alias"]] = count.get(r["alias"], 0) + 1
+        for r in rows:
+            # gli alias di sempre si chiamano come nella chat («Claude»), gli altri «alias»; con più fornitori, o uno aggiunto, anche il fornitore
+            label = names.get(r["alias"]) or "«%s»" % r["alias"]
+            if not r["builtin"] or count[r["alias"]] > 1:
+                label += ", fornitore «%s»" % r["provider"]
+            label += {"prova": " (in prova)", "dismissione": " (in dismissione)"}.get(r["status"], "")
+            who = llm.Caller(con, 0, None, "prova")
+            s = llm.settings(r["builtin"], None, True) if r["builtin"] else {"model": r["model"], "key_name": ""}
+            if not gateway.route_ready(r):
+                out.append(("-", "%s: non configurato (manca %s)." % (label, s["key_name"]) if r["builtin"]
+                            else "%s: non configurato (mancano indirizzo, nome del modello o chiave, oppure la chiave non si decifra)." % label))
+                continue
+            started = time.time()
+            try:
+                res = llm.chat(r["alias"], "Sei un controllo tecnico. Rispondi con una sola parola.", [{"role": "user", "content": "Scrivi soltanto: ok"}], [], None, True,
+                               who=who, route=r["id"])
+                tokens = sum(res.get("usage") or (0, 0))
+                out.append(("OK", "%s (%s): ha risposto «%s» in %.1f secondi%s." % (label, s["model"], " ".join(str(res.get("text") or "").split())[:60], time.time() - started,
+                                                                                ", %d token" % tokens if tokens else "")))
+            except llm.LLMError as e:
+                out.append(("ERRORE", "%s (%s): %s" % (label, s["model"] or "nessun nome di modello", str(e)[:300])))
+                continue
+            out.append(_tool_round(llm, label, s["model"], r, who))
+    finally:
+        if con is not None:
+            con.close()
     return out
 
 
-def _tool_round(llm, m, s):
+def _tool_round(llm, label, model, r, who):
     """Il giro che fanno gli agenti: il modello chiede uno strumento, riceve il risultato, risponde, e la conversazione prosegue.
     È qui che un servizio vero può rifiutare la richiesta (formato degli strumenti, ragionamento da rimandare indietro) anche se a una domanda semplice risponde."""
     import time
@@ -371,22 +411,23 @@ def _tool_round(llm, m, s):
             "schema": {"type": "object", "properties": {}}}
     system = "Sei un controllo tecnico. Quando ti chiedono l'ora usa sempre lo strumento ora_del_server, poi rispondi in una riga."
     messages, started, used = [{"role": "user", "content": "Che ore sono sul server? Usa lo strumento."}], time.time(), False
+    ask = lambda msgs: llm.chat(r["alias"], system, msgs, [tool], None, True, who=who, route=r["id"])  # noqa: E731
     try:
-        res = llm.chat(m["id"], system, messages, [tool], None, True)
+        res = ask(messages)
         if res["tool_calls"]:
             used = True
             messages.append({"role": "assistant", "content": res["text"], "tool_calls": res["tool_calls"], "raw": res["raw"]})
             for call in res["tool_calls"]:
                 messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"], "content": time.strftime("%Y-%m-%d %H:%M")})
-            res = llm.chat(m["id"], system, messages, [tool], None, True)
+            res = ask(messages)
         # la conversazione prosegue come dalla cronologia salvata: solo il testo delle risposte precedenti
         messages = [messages[0], {"role": "assistant", "content": res["text"] or "Fatto."}, {"role": "user", "content": "Grazie. Rispondi soltanto: fatto"}]
-        res = llm.chat(m["id"], system, messages, [tool], None, True)
+        res = ask(messages)
     except llm.LLMError as e:
-        return "ERRORE", "%s (%s): alla domanda semplice risponde, ma il giro con uno strumento non riesce: %s" % (m["name"], s["model"], str(e)[:300])
+        return "ERRORE", "%s (%s): alla domanda semplice risponde, ma il giro con uno strumento non riesce: %s" % (label, model, str(e)[:300])
     if not used:
-        return "ATTENZIONE", "%s (%s): risponde, ma non ha usato lo strumento che gli era stato chiesto: gli agenti che agiscono (email, calendario, CRM) con questo modello potrebbero non lavorare." % (m["name"], s["model"])
-    return "OK", "%s (%s): usa uno strumento, ne riceve il risultato e prosegue la conversazione (%.1f secondi)." % (m["name"], s["model"], time.time() - started)
+        return "ATTENZIONE", "%s (%s): risponde, ma non ha usato lo strumento che gli era stato chiesto: gli agenti che agiscono (email, calendario, CRM) con questo modello potrebbero non lavorare." % (label, model)
+    return "OK", "%s (%s): usa uno strumento, ne riceve il risultato e prosegue la conversazione (%.1f secondi)." % (label, model, time.time() - started)
 
 
 def service_check():

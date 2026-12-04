@@ -1423,7 +1423,108 @@
         el("div", { class: "panel" }, el("h2", { text: "Nuova azienda" }),
           el("p", { text: "Crea l'azienda e il suo primo amministratore. Comunicagli email e password iniziale: potrà cambiarla un altro amministratore." }), form)]);
     }).catch(function (e) { body.textContent = ""; append(body, el("p", { class: "error", role: "alert", text: e.message })); });
-    return el("section", { class: "tabs-space" }, el("div", { class: "tabs" }), body, panelSecurity(), gestoreConsole(), gestoreSettings());
+    return el("section", { class: "tabs-space" }, el("div", { class: "tabs" }), body, panelSecurity(), gestoreConsole(), gestoreModels(), gestoreSettings());
+  }
+  /* Registro dei modelli: gli agenti chiamano un alias, e qui si sceglie quali fornitori lo servono e in che ordine.
+     Viaggia con le impostazioni della piattaforma (GET e POST /admin/settings). Le chiavi non tornano mai indietro: si vede solo se ci sono. */
+  function gestoreModels() {
+    var box = el("div", { id: "models" }, el("p", { class: "empty", text: "Carico il registro dei modelli..." })), editing = null;
+    var STATE = { attivo: "attivo", prova: "in prova", dismissione: "in dismissione" };
+    function load() {
+      api("GET", "/admin/settings").then(function (out) { show(out.models); })
+        .catch(function (e) { box.textContent = ""; append(box, el("p", { class: "error", role: "alert", text: e.message })); });
+    }
+    function pick(list, id) { var f = list.filter(function (x) { return x.id === id; })[0]; return f ? f.label : id; }
+    function show(m) {
+      var err = el("p", { class: "error", role: "alert" }), r0 = editing || {}, builtin = !!r0.builtin;
+      function send(route) {
+        err.textContent = "";
+        api("POST", "/admin/settings", { model_route: route }).then(function () { editing = null; load(); }).catch(function (e) { err.textContent = tx(e.message); });
+      }
+      var groups = m.aliases.map(function (a) {
+        var mine = m.routes.filter(function (r) { return r.alias === a.alias; });
+        return el("article", { class: "company" },
+          el("header", {}, el("strong", { raw: a.alias }), el("span", { class: "meta", text: pick(m.kinds, a.kind) }),
+            a.chat_name ? el("span", { class: "meta", text: "Si sceglie nella chat come «" + a.chat_name + "»" }) : null),
+          a.notes.map(function (n) { return el("p", { class: "error", text: n.warning }); }),
+          table(["Ordine", "Fornitore", "Tipo di API", "Modello e indirizzo", "Chiave", "Prezzo", "Stato", ""], mine.map(function (r) {
+            return [String(r.position),
+              el("span", {}, asIs(r.provider), r.builtin ? el("small", { class: "plain", text: " (di sempre)" }) : null),
+              el("span", { text: pick(m.adapters, r.adapter) }),
+              el("span", {}, asIs(r.model || "—"), el("br"), el("small", { raw: r.base_url || "" })),
+              el("span", { text: r.source === "impostazioni" ? "dalle Impostazioni, gruppo «Modelli»" : (r.key_set ? (r.key_plain ? "impostata, in chiaro" : "impostata") : "nessuna") }),
+              r.price ? el("span", {}, asIs("€ " + r.price + (r.price_out ? " / " + r.price_out : "") + " · "), el("small", { text: pick(m.units, r.unit) }))
+                      : el("span", { class: "pill no", text: "prezzo mancante" }),
+              el("span", {}, el("span", { class: "pill " + (r.status === "attivo" ? "ok" : "no"), text: STATE[r.status] || r.status }),
+                r.notes.filter(function (n) { return n.code !== "prezzo"; }).map(function (n) { return [el("br"), el("small", { class: "plain", text: n.warning })]; })),
+              el("span", { class: "acts" },
+                el("button", { class: "btn small", type: "button", text: "Modifica", onclick: function () { editing = r; show(m); document.getElementById("mdProvider").focus(); } }),
+                r.builtin ? null : el("button", { class: "btn small danger", type: "button", text: "Togli", onclick: function () {
+                  if (window.confirm(tx("Togliere questo fornitore dal registro?"))) send({ id: r.id, "delete": true });
+                } }))];
+          })));
+      });
+      var kindSel = el("select", { id: "mdKind", onchange: function () { units(); } }, m.kinds.map(function (k) {
+        return el("option", { value: k.id, selected: (r0.kind || "testo") === k.id, disabled: !k.ready, text: k.label });
+      }));
+      var unitSel = el("select", { id: "mdUnit" });
+      function units() {
+        var k = m.kinds.filter(function (x) { return x.id === kindSel.value; })[0] || m.kinds[0];
+        unitSel.textContent = "";
+        append(unitSel, k.units.map(function (u) { return el("option", { value: u, selected: (r0.unit || k.units[0]) === u, text: pick(m.units, u) }); }));
+      }
+      units();
+      var form = el("form", { class: "form", autocomplete: "off", onsubmit: function (e) {
+        e.preventDefault();
+        var route = { provider: val("mdProvider"), kind: kindSel.value, unit: unitSel.value, price: val("mdPrice"), price_out: val("mdPriceOut"), status: val("mdStatus") };
+        if (val("mdPosition") !== "") route.position = val("mdPosition");
+        if (!builtin) { route.alias = val("mdAlias"); route.adapter = val("mdAdapter"); route.base_url = val("mdBase"); route.model = val("mdModel"); }
+        if (!builtin && val("mdKey") !== "") route.key = val("mdKey");  // chiave vuota = resta quella salvata
+        if (editing) route.id = editing.id;
+        send(route);
+      } },
+        builtin ? el("p", { class: "empty", text: "Indirizzo, nome del modello e chiave di questo fornitore si cambiano nelle Impostazioni della piattaforma, gruppo «Modelli»." }) : [
+          field("Alias: il nome che chiama l'applicazione (claude, kimi, chatgpt, oppure uno tuo come chat-standard)", "mdAlias", { value: r0.alias || "", required: true, maxlength: "40" }),
+          el("div", { class: "field" }, el("label", { for: "mdAdapter", text: "Tipo di API" }),
+            el("select", { id: "mdAdapter" }, m.adapters.map(function (a) { return el("option", { value: a.id, selected: (r0.adapter || "openai") === a.id, text: a.label }); })))],
+        field("Nome del fornitore (lo vedi tu, nel registro)", "mdProvider", { value: r0.provider || "", required: true, maxlength: "60" }),
+        el("div", { class: "field" }, el("label", { for: "mdKind", text: "Tipo" }), kindSel),
+        builtin ? null : [
+          field("Indirizzo: https://... (http:// solo per un servizio nella rete interna, come Ollama)", "mdBase", { value: r0.base_url || "", required: true, maxlength: "300", inputmode: "url" }),
+          field("Nome del modello presso il fornitore", "mdModel", { value: r0.model || "", required: true, maxlength: "120" }),
+          field(r0.key_set ? "Chiave: impostata, scrivi solo per cambiarla" : "Chiave (se il servizio la chiede)", "mdKey", { type: "password", autocomplete: "new-password", maxlength: "500" })],
+        el("div", { class: "field" }, el("label", { for: "mdUnit", text: "Unità di costo" }), unitSel),
+        field("Prezzo per unità, in euro (vuoto = non impostato)", "mdPrice", { value: r0.price || "", inputmode: "decimal", maxlength: "20" }),
+        field("Solo per i token: prezzo di quelli in uscita, se è diverso", "mdPriceOut", { value: r0.price_out || "", inputmode: "decimal", maxlength: "20" }),
+        el("div", { class: "field" }, el("label", { for: "mdStatus", text: "Stato" }),
+          el("select", { id: "mdStatus" }, m.statuses.map(function (s) { return el("option", { value: s.id, selected: (r0.status || "prova") === s.id, text: s.label }); }))),
+        field("Posizione nell'ordine di prova (1 = il primo; vuoto = in fondo)", "mdPosition", { type: "number", min: "1", max: "99", value: r0.position ? String(r0.position) : "" }),
+        err,
+        el("div", { class: "acts" },
+          el("button", { class: "btn small primary", type: "submit", text: editing ? "Salva il fornitore" : "Aggiungi il fornitore" }),
+          editing ? el("button", { class: "btn small", type: "button", text: "Annulla", onclick: function () { editing = null; show(m); } }) : null,
+          editing && !builtin && r0.key_set ? el("button", { class: "btn small danger", type: "button", text: "Togli la chiave", onclick: function () { send({ id: r0.id, clear_key: true }); } }) : null));
+      var recent = m.recent.length ? table(["Quando", "Chi", "Alias", "Esito", "Ha risposto", "Prima non hanno risposto"], m.recent.map(function (c) {
+        return [when(c.created_at), c.company || tx(c.purpose === "prova" ? "Prova dei modelli" : "Piattaforma"), c.alias,
+          el("span", { class: "pill " + (c.outcome === "ok" ? "ok" : "no"), text: c.outcome === "ok" ? "risposta" : "errore" }),
+          c.outcome === "ok" ? c.provider : "—",
+          el("span", {}, c.attempts.map(function (x) { return [el("small", {}, asIs(x.provider + ": "), el("span", { data: x.detail })), el("br")]; }),
+            c.outcome === "ok" ? null : el("small", { data: c.detail }))];
+      })) : el("p", { class: "empty", text: "Nessun cambio di fornitore e nessun errore, per ora." });
+      box.textContent = "";
+      append(box, [
+        el("div", { class: "panel" }, el("h2", { text: "Registro dei modelli" }),
+          el("p", { text: "Gli agenti chiamano un alias, mai un fornitore: qui scegli chi serve ogni alias e in che ordine. Se il primo non risponde (limite, guasto, attesa scaduta, chiave rifiutata) si passa da solo al successivo, e resta scritto qui sotto. Le chiavi si salvano cifrate e non vengono mai mostrate." }),
+          m.encrypted ? null : el("div", { class: "banner", role: "alert", text: m.plaintext ? "Demo senza cifratura: qui le chiavi si salvano in chiaro e fuori dalla demo non valgono." : "Cifratura non attiva: le chiavi dei fornitori non si possono salvare finché il server non ha la sua chiave di cifratura (SFB_SECRET_KEY, vedi GUIDA)." }),
+          m.missing_prices ? el("p", { class: "empty", text: "Fornitori senza prezzo: " + m.missing_prices + ". Il costo stimato delle loro chiamate resta vuoto finché non scrivi il prezzo." }) : null,
+          groups),
+        el("div", { class: "panel", id: "modelForm" }, el("h2", { text: editing ? "Modifica il fornitore" : "Aggiungi un fornitore" }),
+          el("p", { class: "empty", text: "Un fornitore nuovo nasce «in prova»: lo usa solo la Prova dei modelli (Console). Quando risponde bene, mettilo «Attivo». Immagini, video, voce e trascrizione hanno già il loro posto nel registro: i loro adattatori arrivano con un prossimo aggiornamento." }),
+          form),
+        el("div", { class: "panel" }, el("h2", { text: "Ultimi cambi di fornitore ed errori" }), recent)]);
+    }
+    load();
+    return box;
   }
   /* Accesso in due passaggi: oltre alla password, il codice a 6 cifre di un'app come Google Authenticator. */
   function panelSecurity() {

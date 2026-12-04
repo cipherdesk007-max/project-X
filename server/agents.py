@@ -228,7 +228,8 @@ def run_chat(con, tenant, user, agent_id, model_id, conversation_id, text, sourc
                         return local.llm_via_device(con, tenant, user, body)
                     except local.JobError as e:
                         raise llm.LLMError(str(e))
-            res = llm.chat(model_id, system, messages, toolset, tenant_keys, allow_platform=not own_keys_only, post=post)
+            res = llm.chat(model_id, system, messages, toolset, tenant_keys, allow_platform=not own_keys_only, post=post,
+                           who=llm.Caller(con, tenant["id"], user["id"]))  # il gateway scrive ogni chiamata a nome di questa azienda
             tokens_in += res["usage"][0]
             tokens_out += res["usage"][1]
             if not res["tool_calls"]:

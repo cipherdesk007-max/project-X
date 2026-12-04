@@ -1,12 +1,19 @@
-"""Chiamate ai modelli: Claude (API Messages di Anthropic) e Kimi / ChatGPT (formato Chat Completions).
+"""Chiamate ai modelli: gli adattatori di testo e visione (API Messages di Anthropic; Chat Completions per Kimi, ChatGPT, Ollama e
+qualunque servizio compatibile) e il trasporto, con i tentativi ripetuti.
+
+Chi chiama usa sempre un alias (claude, kimi, chatgpt, locale, o uno scritto dal gestore nel registro dei modelli): chat() passa la
+richiesta al gateway (gateway.py), che sceglie il fornitore dal registro (registry.py) e, se serve, passa al successivo.
 
 Formato interno dei messaggi, uguale per tutti i provider:
   {"role": "user", "content": "..."}
+  {"role": "user", "content": [{"type": "text", "text": "..."}, {"type": "image", "media_type": "image/png", "data": "<base64>"}
+                               oppure {"type": "image", "url": "https://..."}]}          (visione)
   {"role": "assistant", "content": "...", "tool_calls": [{"id","name","input"}], "raw": <messaggio originale>}
   {"role": "tool", "tool_call_id": "...", "name": "...", "content": "..."}
 """
 from __future__ import annotations
 
+import collections
 import json
 import socket
 import time
@@ -20,12 +27,21 @@ DEMO_SERVER = None  # il modello finto stesso: le prove ne leggono le richieste 
 
 
 class LLMError(Exception):
-    pass
+    """Errore di un modello. Quando nasce da una chiamata porta `status` (codice HTTP del fornitore) o `reason`
+    («attesa», «connessione», «risposta», «configurazione»): il gateway li usa per decidere se passare al fornitore successivo."""
+    status = None
+    reason = None
 
 
-def settings(model_id, tenant_keys=None, allow_platform=True):
-    """Ritorna tipo di API, indirizzo, chiave e nome del modello per kimi / claude / chatgpt.
-    `allow_platform` falso = vale solo la chiave dell'azienda (aziende registrate da sole)."""
+# Chi sta chiamando un modello: la connessione al database, l'azienda (0 = la piattaforma) e la persona. `purpose` «clienti» per gli
+# agenti, «prova» per la Prova dei modelli (che prova anche i fornitori «in prova»). Serve al gateway per scrivere ogni chiamata.
+Caller = collections.namedtuple("Caller", "con tenant_id user_id purpose", defaults=(None, 0, None, "clienti"))
+
+
+def settings(model_id, tenant_keys=None, allow_platform=True, demo=True):
+    """Ritorna tipo di API, indirizzo, chiave e nome del modello per kimi / claude / chatgpt / locale (i quattro fornitori di sempre).
+    `allow_platform` falso = vale solo la chiave dell'azienda (aziende registrate da sole).
+    `demo` falso = i valori scritti nelle impostazioni, anche in demo (il pannello li mostra così)."""
     keys = tenant_keys or {}
     platform = config.get if allow_platform else (lambda name, default="": default)
     if model_id == "claude":
@@ -47,15 +63,38 @@ def settings(model_id, tenant_keys=None, allow_platform=True):
              "model": config.get("OLLAMA_MODEL", "llama3.1"), "key_name": "OLLAMA_BASE_URL"}
     else:
         raise LLMError("Modello sconosciuto.")
-    if config.demo_mode() and DEMO_BASE:
+    if demo and config.demo_mode() and DEMO_BASE:
         s.update(base=DEMO_BASE if s["kind"] == "anthropic" else DEMO_BASE + "/v1", key="demo",
                  model=s["model"] or "demo")
     return s
 
 
-def configured(model_id, tenant_keys=None, allow_platform=True):
-    s = settings(model_id, tenant_keys, allow_platform)
-    return bool(s["key"] and s["model"] and s["base"])
+def configured(model_id, tenant_keys=None, allow_platform=True, con=None):
+    """Vero se almeno un fornitore dell'alias che serve le aziende è pronto a rispondere (vedi gateway.configured)."""
+    from . import gateway
+    return gateway.configured(model_id, tenant_keys, allow_platform, con)
+
+
+def builtin_problem(model_id, s, allow_platform, post=None):
+    """Che cosa manca a uno dei quattro fornitori di sempre per rispondere (un LLMError da alzare), oppure None.
+    Sono i controlli e i messaggi di prima del registro, nello stesso ordine."""
+    if model_id == "locale" and not s["base"] and not post:
+        err = LLMError("Nessun modello locale disponibile: serve Ollama accanto al server (il gestore ne scrive l'indirizzo nel pannello, "
+                       "Impostazioni della piattaforma, gruppo «Modelli») oppure sul computer dell'azienda, con il launcher aperto.")
+    elif not s["key"]:
+        if not allow_platform:
+            err = LLMError("Manca la chiave API di questo modello: un amministratore la inserisce nel Centro di controllo, "
+                           "scheda Collegamenti, alla voce «Chiavi API dei modelli».")
+        else:
+            err = LLMError("Manca la chiave API per questo modello (%s): il gestore la inserisce nel pannello, Impostazioni della piattaforma, "
+                           "gruppo «Modelli»; oppure un amministratore mette la chiave dell'azienda nei Collegamenti." % s["key_name"])
+    elif not s["model"]:
+        err = LLMError("Manca il nome del modello ChatGPT: il gestore lo scrive nel pannello, Impostazioni della piattaforma, "
+                       "gruppo «Modelli» (i nomi cambiano spesso: va copiato dal sito di OpenAI).")
+    else:
+        return None
+    err.reason = "configurazione"
+    return err
 
 
 def timeout():
@@ -78,6 +117,16 @@ def _pause(attempt, retry_after=None):
     return asked if 0 < asked <= 10 else PAUSES[attempt]
 
 
+def _hide(text, headers):
+    """Un fornitore può ripetere la chiave nel suo messaggio d'errore: lì non deve restare (finirebbe nel registro e a chi lavora)."""
+    for name in ("x-api-key", "Authorization"):
+        value = str(headers.get(name) or "")
+        value = value[7:] if value.startswith("Bearer ") else value
+        if len(value) >= 8:
+            text = text.replace(value, "[chiave nascosta]")
+    return text
+
+
 def _post(url, headers, body):
     data = json.dumps(body).encode("utf-8")
     for attempt in range(len(PAUSES) + 1):
@@ -91,26 +140,50 @@ def _post(url, headers, body):
             if e.code in RETRY_STATUS and not last:
                 time.sleep(_pause(attempt, e.headers.get("Retry-After")))
                 continue
-            raise LLMError("Il modello ha risposto con errore %d: %s" % (e.code, detail[:400]))
+            err = LLMError("Il modello ha risposto con errore %d: %s" % (e.code, _hide(detail[:400], headers)))
+            err.status = e.code
+            raise err
         except (urllib.error.URLError, socket.timeout, OSError) as e:
             if isinstance(e, socket.timeout) or isinstance(getattr(e, "reason", None), socket.timeout) or "timed out" in str(e):
-                raise LLMError("Il modello non ha risposto entro %d secondi. Riprova; se succede spesso con un modello che ragiona a lungo, il gestore può "
+                err = LLMError("Il modello non ha risposto entro %d secondi. Riprova; se succede spesso con un modello che ragiona a lungo, il gestore può "
                                "alzare l'attesa o abbassare il ragionamento nel pannello, Impostazioni della piattaforma, gruppo «Modelli»." % timeout())
+                err.reason = "attesa"
+                raise err
             if not last:
                 time.sleep(_pause(attempt))
                 continue
-            raise LLMError("Modello non raggiungibile: %s" % getattr(e, "reason", e))
+            err = LLMError("Modello non raggiungibile: %s" % getattr(e, "reason", e))
+            err.reason = "connessione"
+            raise err
         except ValueError:
-            raise LLMError("Risposta del modello non leggibile.")
+            err = LLMError("Risposta del modello non leggibile.")
+            err.reason = "risposta"
+            raise err
 
 
 # ---------- Anthropic Messages ----------
+
+def _anthropic_content(content):
+    """Testo e immagini (formato interno) nei blocchi di Anthropic. Un testo semplice resta com'è."""
+    if not isinstance(content, list):
+        return content
+    out = []
+    for p in content:
+        if p.get("type") == "image" and "source" not in p:
+            out.append({"type": "image", "source": {"type": "base64", "media_type": p.get("media_type"), "data": p.get("data")} if p.get("data")
+                        else {"type": "url", "url": p.get("url")}})
+        elif p.get("type") == "text" and set(p) <= {"type", "text"}:
+            out.append({"type": "text", "text": p.get("text") or ""})
+        else:
+            out.append(p)  # già nel formato di Anthropic
+    return out
+
 
 def _anthropic_messages(messages):
     out = []
     for m in messages:
         if m["role"] == "user":
-            out.append({"role": "user", "content": m["content"]})
+            out.append({"role": "user", "content": _anthropic_content(m["content"])})
         elif m["role"] == "assistant":
             if m.get("raw") is not None:
                 content = m["raw"]  # blocchi originali, da rimandare invariati
@@ -144,13 +217,29 @@ def _call_anthropic(s, system, messages, tools):
             "usage": (int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0))}
 
 
-# ---------- Chat Completions (Kimi, ChatGPT) ----------
+# ---------- Chat Completions (Kimi, ChatGPT, Ollama e servizi compatibili) ----------
+
+def _openai_content(content):
+    """Testo e immagini (formato interno) nelle parti di Chat Completions. Un testo semplice resta com'è."""
+    if not isinstance(content, list):
+        return content
+    out = []
+    for p in content:
+        if p.get("type") == "image":
+            url = "data:%s;base64,%s" % (p.get("media_type"), p.get("data")) if p.get("data") else p.get("url")
+            out.append({"type": "image_url", "image_url": {"url": url}})
+        elif p.get("type") == "text":
+            out.append({"type": "text", "text": p.get("text") or ""})
+        else:
+            out.append(p)
+    return out
+
 
 def _openai_messages(system, messages):
     out = [{"role": "system", "content": system}]
     for m in messages:
         if m["role"] == "user":
-            out.append({"role": "user", "content": m["content"]})
+            out.append({"role": "user", "content": _openai_content(m["content"])})
         elif m["role"] == "assistant":
             if m.get("raw") is not None:
                 out.append(m["raw"])  # invariato: alcuni modelli richiedono i loro campi di ragionamento
@@ -177,7 +266,9 @@ def _call_openai(s, system, messages, tools, post=None):
     try:
         msg = res["choices"][0]["message"]
     except (KeyError, IndexError, TypeError):
-        raise LLMError("Risposta del modello senza contenuto.")
+        err = LLMError("Risposta del modello senza contenuto.")
+        err.reason = "risposta"
+        raise err
     calls = []
     for tc in msg.get("tool_calls") or []:
         fn = tc.get("function") or {}
@@ -191,21 +282,10 @@ def _call_openai(s, system, messages, tools, post=None):
             "usage": (int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0))}
 
 
-def chat(model_id, system, messages, tools, tenant_keys=None, allow_platform=True, post=None):
-    """`post`: funzione che recapita la richiesta al posto della chiamata diretta (modello sul computer del cliente)."""
-    s = settings(model_id, tenant_keys, allow_platform)
-    if model_id == "locale" and not s["base"] and not post:
-        raise LLMError("Nessun modello locale disponibile: serve Ollama accanto al server (il gestore ne scrive l'indirizzo nel pannello, "
-                       "Impostazioni della piattaforma, gruppo «Modelli») oppure sul computer dell'azienda, con il launcher aperto.")
-    if not s["key"]:
-        if not allow_platform:
-            raise LLMError("Manca la chiave API di questo modello: un amministratore la inserisce nel Centro di controllo, "
-                           "scheda Collegamenti, alla voce «Chiavi API dei modelli».")
-        raise LLMError("Manca la chiave API per questo modello (%s): il gestore la inserisce nel pannello, Impostazioni della piattaforma, "
-                       "gruppo «Modelli»; oppure un amministratore mette la chiave dell'azienda nei Collegamenti." % s["key_name"])
-    if not s["model"]:
-        raise LLMError("Manca il nome del modello ChatGPT: il gestore lo scrive nel pannello, Impostazioni della piattaforma, "
-                       "gruppo «Modelli» (i nomi cambiano spesso: va copiato dal sito di OpenAI).")
-    if s["kind"] == "anthropic":
-        return _call_anthropic(s, system, messages, tools)
-    return _call_openai(s, system, messages, tools, post)
+def chat(model_id, system, messages, tools, tenant_keys=None, allow_platform=True, post=None, who=None, route=None):
+    """Chiede una risposta all'alias `model_id` attraverso il gateway, che sceglie il fornitore dal registro dei modelli.
+    `post`: funzione che recapita la richiesta al posto della chiamata diretta (modello sul computer del cliente).
+    `who`: chi chiama (Caller), per scrivere la chiamata nel registro delle chiamate. `route`: un fornitore preciso del registro, senza
+    passare ad altri (la Prova dei modelli prova i fornitori uno per uno)."""
+    from . import gateway
+    return gateway.chat(model_id, system, messages, tools, tenant_keys, allow_platform, post, who, route)

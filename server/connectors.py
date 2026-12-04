@@ -1,7 +1,9 @@
 """Collegamenti verso servizi esterni: credenziali per azienda e chiamate di rete.
 
-Le credenziali sono cifrate (Fernet) se SFB_SECRET_KEY è impostata e il pacchetto
-`cryptography` è installato; altrimenti restano in chiaro nel database e la schermata lo segnala.
+Le credenziali sono cifrate (Fernet) con SFB_SECRET_KEY e il pacchetto `cryptography`. Senza cifratura password e chiavi dei
+collegamenti non si salvano (falliscono chiuse), salvo la scappatoia delle prove SFB_ALLOW_PLAINTEXT_TOKENS=1, che
+`manage.py controlla-produzione` segnala come da togliere. Per le chiavi del registro dei modelli e delle impostazioni della
+piattaforma la scappatoia vale solo in modalità demo (plaintext_allowed).
 """
 from __future__ import annotations
 
@@ -99,6 +101,17 @@ def encryption_active():
         return False
 
 
+def plaintext_escape():
+    """La scappatoia delle prove (SFB_ALLOW_PLAINTEXT_TOKENS=1): salvare segreti senza cifratura. Accesa in produzione è un errore."""
+    return config.get("SFB_ALLOW_PLAINTEXT_TOKENS") == "1"
+
+
+def plaintext_allowed():
+    """Segreti in chiaro ammessi solo con la scappatoia E in modalità demo: fuori dalla demo mai, qualunque cosa dica il file.
+    Vale per le chiavi del registro dei modelli e per i segreti delle impostazioni della piattaforma."""
+    return plaintext_escape() and config.demo_mode()
+
+
 def load(con, tenant_id, name):
     row = con.execute("SELECT config, encrypted FROM connectors WHERE tenant_id=? AND name=?",
                       (tenant_id, name)).fetchone()
@@ -133,6 +146,10 @@ def save(con, tenant_id, name, values):
     check_mail_hosts(name, cfg)
     blob = json.dumps(cfg, ensure_ascii=False)
     f = _fernet()
+    if not f and not plaintext_escape() and any(cfg.get(key) for key, _label, secret in spec["fields"] if secret):
+        # prima si salvavano in chiaro senza dirlo: ora un segreto senza cifratura non entra nel database
+        raise ConnectorError("Per salvare password e chiavi dei collegamenti serve la cifratura: il gestore imposta la chiave di cifratura "
+                             "del server (SFB_SECRET_KEY) e il pacchetto «cryptography» (vedi GUIDA).")
     stored, enc = (f.encrypt(blob.encode("utf-8")).decode("ascii"), 1) if f else (blob, 0)
     con.execute(
         "INSERT INTO connectors(tenant_id,name,config,encrypted,updated_at) VALUES(?,?,?,?,?) "

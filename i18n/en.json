@@ -1457,7 +1457,100 @@
 "instagram_elenca_immagini": "list images",
 "instagram elenca immagini": "list images",
 "Facebook e Instagram: non configurati (ID e segreto dell'applicazione Meta nel gruppo «Social»).": "Facebook and Instagram: not configured (Meta app ID and secret in the «Social» group).",
-"collegato": "connected"
+"collegato": "connected",
+"Alias non valido: lettere minuscole, cifre e trattini, da 2 a 40 caratteri (per esempio chat-standard).": "Invalid alias: lowercase letters, digits and hyphens, from 2 to 40 characters (for example chat-standard).",
+"All'alias «locale» non si aggiungono fornitori: è il modello sul computer dell'azienda o accanto al server, e non entra nel tetto di consumo.": "Providers cannot be added to the «locale» alias: it is the model on the company's computer or next to the server, and it does not count towards the usage cap.",
+"Fornitore non trovato nel registro.": "Provider not found in the registry.",
+"Il prezzo dei token in uscita vale solo con l'unità «milione di token».": "The output token price only applies with the «million tokens» unit.",
+"Indirizzo non valido: niente nome utente, password, parametri o # dopo l'indirizzo.": "Invalid address: no user name, password, parameters or # after the address.",
+"L'indirizzo deve iniziare con https:// (http:// è ammesso solo per un servizio sulla stessa macchina o nella rete interna, come Ollama).": "The address must start with https:// (http:// is allowed only for a service on the same machine or in the internal network, such as Ollama).",
+"La chiave non è valida: niente spazi o a capo, al massimo 500 caratteri.": "The key is not valid: no spaces or line breaks, at most 500 characters.",
+"La posizione è un numero da 1 a 99.": "The position is a number from 1 to 99.",
+"Nessun valore da salvare.": "Nothing to save.",
+"Per salvare la chiave di un fornitore serve la cifratura: sul server vanno impostati SFB_SECRET_KEY e il pacchetto cryptography (vedi GUIDA). Senza, la chiave non si salva.": "Saving a provider key requires encryption: SFB_SECRET_KEY and the cryptography package must be set up on the server (see GUIDA). Without them, the key is not saved.",
+"Per salvare password e chiavi dei collegamenti serve la cifratura: il gestore imposta la chiave di cifratura del server (SFB_SECRET_KEY) e il pacchetto «cryptography» (vedi GUIDA).": "Saving connection passwords and keys requires encryption: the platform operator sets up the server's encryption key (SFB_SECRET_KEY) and the «cryptography» package (see GUIDA).",
+"Per togliere un fornitore basta il suo numero.": "To remove a provider, its number is enough.",
+"Per togliere un fornitore serve il suo numero.": "To remove a provider, its number is needed.",
+"Prezzo non valido: un numero in euro, da 0 a 10000, con al massimo 6 decimali (per esempio 2,5 oppure 0,0003).": "Invalid price: a number in euros, from 0 to 10000, with at most 6 decimals (for example 2.5 or 0.0003).",
+"Questo fornitore è uno dei quattro di sempre e non si toglie: si può mettere «in prova» o spostare più in basso.": "This provider is one of the four built-in ones and cannot be removed: it can be set to «on trial» or moved further down.",
+"Questo fornitore è uno dei quattro di sempre: indirizzo, nome del modello e chiave si cambiano nelle Impostazioni della piattaforma, gruppo «Modelli».": "This provider is one of the four built-in ones: address, model name and key are changed in Platform settings, «Models» group.",
+"Scrivi il nome del fornitore (al massimo 60 caratteri).": "Write the provider's name (at most 60 characters).",
+"Scrivi il nome del modello come lo chiama il fornitore (lettere, cifre e . _ : / @ + -).": "Write the model name as the provider calls it (letters, digits and . _ : / @ + -).",
+"Scrivi l'indirizzo del fornitore (per esempio https://api.fornitore.com/v1).": "Write the provider's address (for example https://api.provider.com/v1).",
+"Stato sconosciuto: attivo, prova oppure dismissione.": "Unknown status: active, on trial or being retired.",
+"Tipo di API sconosciuto: scegli tra quelli dell'elenco.": "Unknown API type: choose one from the list.",
+"Tipo sconosciuto: testo, visione, immagine, video, voce oppure trascrizione.": "Unknown type: text, vision, image, video, voice or transcription.",
+"Una cosa per volta: impostazioni oppure registro dei modelli.": "One thing at a time: settings or model registry.",
+"1.000 caratteri": "1,000 characters",
+"milione di token": "million tokens",
+"secondo": "second",
+"minuto": "minute",
+"immagine": "image",
+"richiesta": "request",
+"Immagini": "Images",
+"Video": "Video",
+"Trascrizione": "Transcription",
+"Testo e immagini (visione)": "Text and images (vision)",
+"Messages di Anthropic (Claude)": "Anthropic Messages (Claude)",
+"Chat Completions (Kimi, ChatGPT, Ollama e servizi compatibili)": "Chat Completions (Kimi, ChatGPT, Ollama and compatible services)",
+"In prova: lo usa solo la Prova dei modelli": "On trial: only the Model test uses it",
+"In dismissione: risponde solo se gli attivi non rispondono": "Being retired: it replies only if the active ones do not",
+"Prezzo mancante: il costo delle chiamate non si può stimare.": "Price missing: the cost of calls cannot be estimated.",
+"Chiave salvata in chiaro: fuori dalla demo non si usa. Riscrivila con la cifratura attiva.": "Key saved unencrypted: it is not used outside the demo. Write it again with encryption switched on.",
+"Non pronto: mancano indirizzo, nome del modello o chiave.": "Not ready: address, model name or key is missing.",
+"Non pronto: manca la chiave o l'indirizzo nelle Impostazioni della piattaforma, gruppo «Modelli».": "Not ready: the key or the address is missing in Platform settings, «Models» group.",
+"In prova: le aziende non lo usano finché non lo metti «Attivo».": "On trial: companies do not use it until you set it to «Active».",
+"In dismissione: risponde solo se i fornitori attivi non rispondono.": "Being retired: it replies only if the active providers do not reply.",
+"Nessun fornitore di questo alias serve le aziende: le richieste avranno un errore.": "No provider of this alias serves companies: requests will get an error.",
+"Registro dei modelli": "Model registry",
+"Carico il registro dei modelli...": "Loading the model registry...",
+"Gli agenti chiamano un alias, mai un fornitore: qui scegli chi serve ogni alias e in che ordine. Se il primo non risponde (limite, guasto, attesa scaduta, chiave rifiutata) si passa da solo al successivo, e resta scritto qui sotto. Le chiavi si salvano cifrate e non vengono mai mostrate.": "Agents call an alias, never a provider: here you choose who serves each alias and in which order. If the first one does not reply (limit, failure, timeout, key refused) the next one is tried automatically, and it is recorded below. Keys are saved encrypted and are never shown.",
+"Demo senza cifratura: qui le chiavi si salvano in chiaro e fuori dalla demo non valgono.": "Demo without encryption: here keys are saved unencrypted and are not valid outside the demo.",
+"Cifratura non attiva: le chiavi dei fornitori non si possono salvare finché il server non ha la sua chiave di cifratura (SFB_SECRET_KEY, vedi GUIDA).": "Encryption not active: provider keys cannot be saved until the server has its encryption key (SFB_SECRET_KEY, see GUIDA).",
+"Ordine": "Order",
+"Fornitore": "Provider",
+"Tipo di API": "API type",
+"Modello e indirizzo": "Model and address",
+"Chiave": "Key",
+"Prezzo": "Price",
+"dalle Impostazioni, gruppo «Modelli»": "from Settings, «Models» group",
+"impostata, in chiaro": "set, unencrypted",
+"impostata": "set",
+"nessuna": "none",
+"prezzo mancante": "price missing",
+"attivo": "active",
+"in prova": "on trial",
+"in dismissione": "being retired",
+"Modifica": "Edit",
+"Togli": "Remove",
+"Togliere questo fornitore dal registro?": "Remove this provider from the registry?",
+"Alias": "Alias",
+"Alias: il nome che chiama l'applicazione (claude, kimi, chatgpt, oppure uno tuo come chat-standard)": "Alias: the name the application calls (claude, kimi, chatgpt, or one of your own such as chat-standard)",
+"Nome del fornitore (lo vedi tu, nel registro)": "Provider name (only you see it, in the registry)",
+"Indirizzo: https://... (http:// solo per un servizio nella rete interna, come Ollama)": "Address: https://... (http:// only for a service in the internal network, such as Ollama)",
+"Nome del modello presso il fornitore": "Model name at the provider",
+"Chiave: impostata, scrivi solo per cambiarla": "Key: set, type only to change it",
+"Chiave (se il servizio la chiede)": "Key (if the service asks for one)",
+"Unità di costo": "Cost unit",
+"Prezzo per unità, in euro (vuoto = non impostato)": "Price per unit, in euros (empty = not set)",
+"Solo per i token: prezzo di quelli in uscita, se è diverso": "Tokens only: price of output tokens, if different",
+"Posizione nell'ordine di prova (1 = il primo; vuoto = in fondo)": "Position in the order of attempts (1 = first; empty = last)",
+"Indirizzo, nome del modello e chiave di questo fornitore si cambiano nelle Impostazioni della piattaforma, gruppo «Modelli».": "This provider's address, model name and key are changed in Platform settings, «Models» group.",
+"Salva il fornitore": "Save the provider",
+"Aggiungi il fornitore": "Add the provider",
+"Togli la chiave": "Remove the key",
+"Modifica il fornitore": "Edit the provider",
+"Aggiungi un fornitore": "Add a provider",
+"Un fornitore nuovo nasce «in prova»: lo usa solo la Prova dei modelli (Console). Quando risponde bene, mettilo «Attivo». Immagini, video, voce e trascrizione hanno già il loro posto nel registro: i loro adattatori arrivano con un prossimo aggiornamento.": "A new provider starts «on trial»: only the Model test uses it (Console). When it replies well, set it to «Active». Images, video, voice and transcription already have their place in the registry: their adapters come with a future update.",
+"Ultimi cambi di fornitore ed errori": "Latest provider switches and errors",
+"Chi": "Who",
+"Esito": "Outcome",
+"Ha risposto": "Replied",
+"Prima non hanno risposto": "Did not reply before",
+"Piattaforma": "Platform",
+"risposta": "reply",
+"Nessun cambio di fornitore e nessun errore, per ora.": "No provider switches and no errors, so far.",
+"(di sempre)": "(built-in)"
 },
 "patterns": [
 [
@@ -1517,6 +1610,14 @@
 "The company has used 80% of the month's {0} tokens. At 100% the agents stop until next month, unless the platform operator raises the cap. The «Local» model is not counted."
 ],
 [
+"La chiave del fornitore «%s» è salvata in chiaro e fuori dalla demo non si usa: il gestore la riscrive nel pannello, sezione «Registro dei modelli», con la cifratura attiva.",
+"The key of the provider «{0}» is saved unencrypted and is not used outside the demo: the platform operator writes it again in the panel, «Model registry» section, with encryption switched on."
+],
+[
+"La chiave del fornitore «%s» non si decifra (la chiave di cifratura del server manca o è cambiata): il gestore la riscrive nel pannello, sezione «Registro dei modelli».",
+"The key of the provider «{0}» cannot be decrypted (the server's encryption key is missing or has changed): the platform operator writes it again in the panel, «Model registry» section."
+],
+[
 "Tetto di consumo del mese raggiunto (%d token): gli agenti riprendono il mese prossimo, oppure quando il gestore alza il tetto. Il modello «Locale» resta disponibile.",
 "Monthly usage cap reached ({0} tokens): the agents resume next month, or when the platform operator raises the cap. The «Local» model remains available."
 ],
@@ -1529,12 +1630,28 @@
 "No professional Instagram profile is linked to the Facebook page «{0}». Link it from the page's settings on Facebook, then reconnect here."
 ],
 [
+"Con i crediti attivi un fornitore senza prezzo non serve le aziende: il gestore scrive il prezzo di «%s» nel pannello, sezione «Registro dei modelli».",
+"With credits switched on, a provider without a price does not serve companies: the platform operator writes the price of «{0}» in the panel, «Model registry» section."
+],
+[
+"Nessun fornitore di «%s» serve le aziende in questo momento: il gestore ne mette uno «Attivo» nel pannello, sezione «Registro dei modelli».",
+"No provider for «{0}» is serving companies right now: the platform operator sets one to «Active» in the panel, «Model registry» section."
+],
+[
 "Crediti finiti: gli agenti che usano i modelli della piattaforma sono fermi fino alla ricarica del {0}, oppure finché non ne compri altri.",
 "Credits used up: the agents that use the platform's models are stopped until the top-up on {0}, or until you buy more."
 ],
 [
 "Nessun computer dell'azienda è acceso e pronto per l'Agente %s. Apri il launcher sul computer (Centro di controllo, scheda Computer).",
 "No company computer is on and ready for the {0:t} Agent. Open the launcher on the computer (Control Centre, Computers tab)."
+],
+[
+"Il fornitore «%s» non è configurato: il gestore completa indirizzo e nome del modello nel pannello, sezione «Registro dei modelli».",
+"The provider «{0}» is not configured: the platform operator completes the address and model name in the panel, «Model registry» section."
+],
+[
+"Nessun fornitore di «%s» legge immagini: il gestore ne segna uno di tipo «visione» nel pannello, sezione «Registro dei modelli».",
+"No provider for «{0}» reads images: the platform operator marks one as type «vision» in the panel, «Model registry» section."
 ],
 [
 "Il testo è troppo lungo per un'azione da approvare: chi approva deve poterlo leggere tutto. Va accorciato sotto i %d caratteri.",
@@ -1565,6 +1682,10 @@
 "Video editing on the server: {0} at a time, about {1} seconds for each minute of video; the others wait in the queue."
 ],
 [
+"Per il tipo «%s» non c'è ancora un adattatore: in questa versione il gateway chiama solo modelli di testo e visione.",
+"There is no adapter yet for the type «{0}»: in this version the gateway only calls text and vision models."
+],
+[
 "Il collegamento «%s» non è configurato. Un amministratore lo imposta nel Centro di controllo, scheda Collegamenti.",
 "The «{0:t}» connection is not set up. An administrator sets it up in the Control Centre, Connections tab."
 ],
@@ -1589,12 +1710,20 @@
 "The company's video clips, images and audio. Only people who belong to your company can see them. Used {0} of {1}."
 ],
 [
+"Fornitori senza prezzo: {0}. Il costo stimato delle loro chiamate resta vuoto finché non scrivi il prezzo.",
+"Providers without a price: {0}. The estimated cost of their calls stays empty until you write the price."
+],
+[
 "Archivio: lo spazio libero basta per {0} aziende che riempiono tutti i {1} GB del pacchetto più grande.",
 "Archive: the free space is enough for {0} companies filling all {1} GB of the largest plan."
 ],
 [
 "Collegato da {0}. I post escono solo dopo l'approvazione di un amministratore, sulla pagina scelta qui.",
 "Connected by {0:t}. Posts go out only after an administrator approves them, on the page chosen here."
+],
+[
+"Un alias ha fornitori di un solo tipo: «%s» è già di tipo «%s» (testo e visione possono stare insieme).",
+"An alias has providers of one type only: «{0}» is already of type «{1}» (text and vision can go together)."
 ],
 [
 "Il montaggio sui nostri server non è attivo. Imposta l'Agente %s su «computer» nella scheda Computer.",
@@ -1611,6 +1740,10 @@
 [
 "Frasi brevi che ogni agente legge prima di rispondere: orari, regole, nomi, preferenze. {0} di {1}.",
 "Short sentences every agent reads before replying: opening hours, rules, names, preferences. {0} of {1}."
+],
+[
+"«%s» è un alias di tipo «%s»: in questa versione il gateway chiama solo modelli di testo e visione.",
+"«{0}» is an alias of type «{1}»: in this version the gateway only calls text and vision models."
 ],
 [
 "Manca il permesso Google «%s». Un amministratore lo aggiunge ricollegando Google nei Collegamenti.",
@@ -1637,8 +1770,16 @@
 "{0} out of {1} in the plan. They are topped up on {2}; unused ones do not carry over to the next month."
 ],
 [
+"Il fornitore «%s» è della piattaforma: questa azienda usa solo le proprie chiavi dei modelli.",
+"The provider «{0}» belongs to the platform: this company uses only its own model keys."
+],
+[
 "Alvea è fornito da {0}, partita IVA {1}, con sede in {2} (di seguito «noi»). Contatti: {3}.",
 "Alvea is provided by {0}, VAT number {1}, with registered office at {2} (hereinafter «we»). Contact: {3}."
+],
+[
+"Il fornitore che aveva cominciato questa risposta non è più nel registro di «%s»: riprova.",
+"The provider that had started this reply is no longer in the registry of «{0}»: try again."
 ],
 [
 "Disdetta registrata: la carta non verrà più addebitata e l'abbonamento finisce il {0}.",
@@ -1709,6 +1850,10 @@
 "About {0} people can work at the same time on this server."
 ],
 [
+"Il fornitore «%s» usa un tipo di API che questa versione non sa chiamare.",
+"The provider «{0}» uses an API type that this version cannot call."
+],
+[
 "L'Agente %s non è nel pacchetto dell'azienda. Entra con il pacchetto %s.",
 "The {0:t} Agent is not in the company's plan. It comes with the {1:t} plan."
 ],
@@ -1719,6 +1864,10 @@
 [
 "Resta meno di un quinto dei crediti. Quelli inclusi si ricaricano il %s.",
 "Less than a fifth of the credits is left. Those included are topped up on {0}."
+],
+[
+"Il registro ha già %d fornitori: togline uno prima di aggiungerne altri.",
+"The registry already has {0} providers: remove one before adding more."
 ],
 [
 "Instagram accetta solo immagini JPEG: il file n. %d è di un altro tipo.",
@@ -1739,6 +1888,14 @@
 [
 "Le istruzioni per l'agente sono troppo lunghe (massimo %d caratteri).",
 "The instructions for the agent are too long (maximum {0} characters)."
+],
+[
+"Il fornitore «%s» non legge immagini: nel registro è di tipo «testo».",
+"The provider «{0}» does not read images: in the registry its type is «text»."
+],
+[
+"Nessun fornitore di «%s» ha risposto (%d provati). L'ultimo, «%s»: %s",
+"No provider for «{0}» replied ({1} tried). The last one, «{2}»: {3:t}"
 ],
 [
 "Scaduto il {0}: gli agenti lavorano ancora {1}, poi vanno in pausa.",
@@ -1957,6 +2114,10 @@
 "Post published on the Facebook page «{0}»."
 ],
 [
+"Unità di costo non valida per il tipo «%s».",
+"Cost unit not valid for the type «{0}»."
+],
+[
 "%s è obbligatorio (massimo 120 caratteri).",
 "{0:t} is required (maximum 120 characters)."
 ],
@@ -1967,6 +2128,10 @@
 [
 "Richiesta n. {0} di {1} · {2} · agente {3}",
 "Request no. {0} from {1} · {2} · agent {3:t}"
+],
+[
+"Questo tipo di API non serve il tipo «%s».",
+"This API type does not serve the type «{0}»."
 ],
 [
 "%s è troppo lungo (massimo %d caratteri).",
@@ -2093,6 +2258,10 @@
 "Send on Telegram to chat {0}: {1}"
 ],
 [
+"Un alias ha al massimo %d fornitori.",
+"An alias has at most {0} providers."
+],
+[
 "%d lavori automatici messi in pausa",
 "{0} automated jobs paused"
 ],
@@ -2159,6 +2328,10 @@
 [
 "Sta usando: %s sul computer «%s»",
 "Using: {0:t} on the computer «{1}»"
+],
+[
+"Si sceglie nella chat come «{0}»",
+"Chosen in the chat as «{0:t}»"
 ],
 [
 "$ {0}   ({1} s, esito {2})\n\n{3}",
@@ -2319,6 +2492,10 @@
 [
 "Pacchetto cambiato.{0}",
 "Plan changed.{0:t}"
+],
+[
+"Campo sconosciuto: %s.",
+"Unknown field: {0}."
 ],
 [
 "{0} lavori automatici",

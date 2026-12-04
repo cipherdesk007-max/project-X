@@ -32,6 +32,20 @@ All'inizio il server è in **modalità demo**: risponde un modello finto a regol
 
 Prima di aggiornare un'installazione con dati veri, fai una copia di `data/salesforb.db`.
 
+## Novità: gateway dei modelli (fase 1)
+
+Gli agenti non chiamano più un fornitore preciso: chiamano un **alias** (`claude`, `kimi`, `chatgpt`, `locale`, oppure uno scritto dal gestore, come `chat-standard`), e il **gateway** (`server/gateway.py`) sceglie chi risponde dal **registro dei modelli** (`server/registry.py`, tabella `model_routes`). Come si usa dal pannello, in parole semplici: GUIDA, «Registro dei modelli».
+
+- **Registro nel database, solo per il gestore**: nel pannello, sotto la Console. Per ogni fornitore: alias, nome, tipo di API (Messages di Anthropic oppure Chat Completions), tipo di lavoro (testo o visione; immagine, video, voce e trascrizione hanno già il posto ma non ancora un adattatore), indirizzo, nome del modello presso il fornitore, chiave (cifrata, mai rimostrata: si vede solo «impostata»), unità di costo e prezzo per unità in euro (per i token anche un prezzo a parte per quelli in uscita), stato (attivo, in prova, in dismissione) e posizione nell'ordine di prova. Il registro viaggia con le impostazioni della piattaforma (`GET` e `POST /api/admin/settings`, voci `models` e `model_route`): nessuna rotta nuova, perché l'elenco delle rotte e dei permessi è una decisione scritta nelle prove (`tests/test_v16.py`).
+- **I quattro modelli di sempre sono quattro righe del registro**, create da sole all'avvio: chiavi, indirizzi e nomi restano nel gruppo «Modelli» delle Impostazioni (e le chiavi proprie delle aziende nei Collegamenti), e in demo rispondono dal modello finto, come prima. Le richieste che mandano sono identiche a quelle di prima: dodici richieste tipiche, quella passata al launcher e cinque messaggi d'errore, confrontati con impronte prese dal codice precedente (`test_i_quattro_alias_di_sempre_mandano_le_stesse_richieste_di_prima`).
+- **Un fornitore aggiunto dal pannello risponde senza toccare il codice**, anche in demo: lì arriva davvero al suo indirizzo, con la sua chiave. Nasce «in prova» (lo usa solo la Prova dei modelli) finché il gestore non lo mette «Attivo». La Prova dei modelli ora prova ogni fornitore del registro, uno per uno.
+- **Cambio di fornitore automatico per testo e visione**: si passa al successivo dello stesso alias dopo un limite (429), un guasto (5xx, 529), un'attesa scaduta, una connessione caduta, una chiave rifiutata (401, 403), un pagamento richiesto (402), un modello o un indirizzo sbagliato (404, 405), una risposta illeggibile; dentro ogni fornitore restano i tre tentativi di prima. Non si passa dopo una richiesta sbagliata nostra (400, 413, 422), né a metà di un giro di strumenti: lo finisce chi l'ha cominciato (Kimi vuole indietro il suo `reasoning_content`, Claude i suoi blocchi), oppure la richiesta si ferma con il suo errore. Con le immagini si saltano i fornitori di solo testo. Per i video (fase 2) il cambio resterà scritto nel registro delle azioni della piattaforma; immagini, voce e trascrizione, per ora, non cambiano fornitore.
+- **Ogni chiamata lascia una riga** in `model_calls`: azienda, alias, chi ha risposto, i tentativi falliti prima (fornitore ed errore), token, unità, quantità e costo stimato in milionesimi di euro (vuoto se il fornitore non ha un prezzo). Il gestore vede gli ultimi cambi di fornitore e gli errori in fondo al registro. Il tetto mensile in token resta quello di prima, sulla tabella `usage`. Il registro nasce senza prezzi: si scrivono a mano.
+- **Fallire chiuso**: senza `SFB_SECRET_KEY`, o con `cryptography` che non si importa, il registro non salva chiavi. La scappatoia delle prove `SFB_ALLOW_PLAINTEXT_TOKENS=1` per il registro e per i segreti delle impostazioni vale solo in demo, e una chiave del registro rimasta in chiaro fuori dalla demo non si usa. I Collegamenti delle aziende, che prima senza cifratura salvavano password e chiavi in chiaro, ora le rifiutano, salvo la scappatoia delle prove. `controlla-produzione` segnala la scappatoia accesa e i segreti salvati in chiaro (da fare), e i fornitori senza prezzo (consiglio).
+- Una chiave che un fornitore ripete nel suo messaggio d'errore diventa «[chiave nascosta]» prima di finire nel registro delle chiamate, nel registro delle azioni o sullo schermo di chi lavora.
+
+Provato con fornitori finti in locale (`tests/test_v25.py`, 14 prove; 22 difetti inseriti apposta, tutti scoperti), non con servizi veri.
+
 ## Novità della versione 31: Facebook e Instagram collegati davvero
 
 Gli agenti Facebook e Instagram non si fermano più alla bozza: preparano il post, un amministratore lo approva, e il post esce sulla pagina dell'azienda.
@@ -339,7 +353,7 @@ Il gestore può concedere a una singola azienda le chiavi della piattaforma dall
 
 ## Passare ai modelli veri
 
-Nel file `.env`: metti `SFB_DEMO=0` e le chiavi (`ANTHROPIC_API_KEY`, `MOONSHOT_API_KEY`, `OPENAI_API_KEY` più `OPENAI_MODEL`). Controlla i nomi dei modelli (`CLAUDE_MODEL`, `KIMI_MODEL`) sui siti dei fornitori. Riavvia. In alternativa ogni azienda può mettere le proprie chiavi nel Centro di controllo, scheda Collegamenti.
+Nel file `.env`: metti `SFB_DEMO=0` e le chiavi (`ANTHROPIC_API_KEY`, `MOONSHOT_API_KEY`, `OPENAI_API_KEY` più `OPENAI_MODEL`). Controlla i nomi dei modelli (`CLAUDE_MODEL`, `KIMI_MODEL`) sui siti dei fornitori. Riavvia. In alternativa ogni azienda può mettere le proprie chiavi nel Centro di controllo, scheda Collegamenti. Per un fornitore in più (di riserva, o un servizio compatibile) c'è il Registro dei modelli nel pannello del gestore: vedi GUIDA.
 
 ## Pacchetti
 
@@ -371,7 +385,7 @@ Tre limiti di Google da conoscere prima di venderlo (documentazione Google, lett
 - La scadenza dei 7 giorni sparisce mettendo l'applicazione «In produzione»; per togliere il limite degli utenti e la schermata di avviso serve la verifica di Google.
 - `gmail.readonly` è un ambito «con restrizioni»: per usarlo in produzione Google chiede anche una valutazione di sicurezza esterna, che ha tempi e costi. `gmail.send`, Calendar e Fogli sono ambiti «sensibili»: verifica sì, valutazione di sicurezza no. Per questo nel pannello i servizi si scelgono uno per uno: puoi partire con invio, Calendar e Fogli e lasciare la lettura della posta a IMAP.
 
-I token di Google si salvano solo cifrati: serve `SFB_SECRET_KEY` e il pacchetto `cryptography` (`pip3 install cryptography`; la chiave la genera `python3 manage.py init` alla prima installazione). Per una prova in locale senza cifratura esiste `SFB_ALLOW_PLAINTEXT_TOKENS=1`: non usarlo con account veri di clienti.
+I token di Google si salvano solo cifrati: serve `SFB_SECRET_KEY` e il pacchetto `cryptography` (`pip3 install cryptography`; la chiave la genera `python3 manage.py init` alla prima installazione). Per una prova in locale senza cifratura esiste `SFB_ALLOW_PLAINTEXT_TOKENS=1`: non usarlo con account veri di clienti (`controlla-produzione` lo segnala come da togliere; per le chiavi del registro dei modelli e i segreti delle impostazioni vale solo in demo).
 
 ## Cosa è collegato davvero
 
@@ -407,7 +421,7 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 - **Arresto d'emergenza**: ferma chat, lavori automatici ed esecuzione delle azioni approvate. Alla ripartenza i giri saltati non vengono recuperati.
 - **Registro**: ogni azione finisce in un registro a catena di hash. Una riga cambiata o cancellata rompe la catena.
 - **Accessi**: password con PBKDF2-SHA256 (600.000 giri), sessioni di 12 ore, blocco per qualche minuto dopo 5 tentativi sbagliati sulla stessa email dallo stesso indirizzo (dalla versione 22 anche dopo 30 da un indirizzo in 10 minuti e 50 su una email in 15 minuti).
-- **Credenziali dei collegamenti**: cifrate se `SFB_SECRET_KEY` è impostata e `cryptography` è installato. Senza `SFB_SECRET_KEY` restano in chiaro e la schermata lo segnala (i token Google in quel caso non si salvano affatto); con la chiave ma senza `cryptography` il salvataggio viene rifiutato.
+- **Credenziali dei collegamenti**: cifrate con `SFB_SECRET_KEY` e il pacchetto `cryptography`. Senza cifratura password, chiavi e accessi (Google, Facebook) non si salvano; con la chiave ma senza `cryptography` il salvataggio viene rifiutato. Fa eccezione la scappatoia delle prove `SFB_ALLOW_PLAINTEXT_TOKENS=1`, che `controlla-produzione` segnala come da togliere; per le chiavi del registro dei modelli e i segreti delle impostazioni della piattaforma vale solo in demo.
 - **Testi esterni**: email, pagine, messaggi e fogli arrivano all'agente marcati come dati non fidati. Gli agenti aprono solo indirizzi scritti dall'utente o trovati dalla ricerca nella stessa richiesta, mai reti interne.
 
 ## Limiti da conoscere
@@ -425,6 +439,7 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 
 ## Cosa non è stato provato
 
+- **Il gateway dei modelli** (registro, cambio di fornitore, costo stimato) è provato solo con fornitori finti locali: i codici d'errore che fanno cambiare fornitore seguono la documentazione HTTP, non sono stati visti arrivare da fornitori veri. Le immagini sono provate nei due formati (Messages e Chat Completions) solo con fornitori finti.
 - **Nessuna chiamata a servizi veri.** Claude, Kimi, ChatGPT, Google (consenso, Gmail, Calendar, Fogli), Telegram, WhatsApp, Shopify, Brave, IMAP e SMTP sono scritti secondo la documentazione ma provati solo contro servizi finti locali (modelli, Google, Telegram, Brave, IMAP e SMTP) o non provati affatto (WhatsApp e Shopify). La prima prova con chiavi vere va fatta da te.
 - **L'invio vero dell'email di conferma** e i caricamenti oltre i 24 MB. Il lettore dei caricamenti è stato provato anche con il contenuto spezzato in pezzi da 1 byte.
 - **Solo Linux**, con Python 3.11 e 3.13. Per Python 3.9 è stata controllata la sintassi, non l'esecuzione. Su macOS e Windows non è stato eseguito (dalla versione 17 il server viene acceso anche su Windows e macOS di GitHub, per la prova del launcher; le prove automatiche no).
@@ -439,9 +454,16 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 ## Come può verificarlo una terza persona
 
 ```bash
-python3 -m unittest discover -s tests -v     # 285 prove, senza chiavi e senza Internet (10 chiedono FFmpeg o openssl: se mancano vengono saltate)
+python3 -m unittest discover -s tests -v     # 299 prove, senza chiavi e senza Internet (10 chiedono FFmpeg o openssl: se mancano vengono saltate; 2 del gateway chiedono il pacchetto cryptography)
 python3 manage.py verifica-registro          # ricalcola la catena di ogni azienda
 python3 strumenti/traduzioni.py en           # testi senza traduzione inglese: deve dire «mancano 0» su ogni riga
+```
+
+Che con il gateway i quattro modelli di sempre mandino le stesse richieste di prima si controlla anche sul codice di prima: si copia la prova nel commit che precede il gateway (25cad45) e se ne stampano le impronte, che devono essere quelle scritte in `RICHIESTE_DI_PRIMA` dentro `tests/test_v25.py`:
+
+```bash
+git worktree add /tmp/alvea-prima 25cad45 && cp tests/test_v25.py /tmp/alvea-prima/tests/
+cd /tmp/alvea-prima && python3 -c "import sys, json; sys.path[:0] = ['tests']; import test_v25; print(json.dumps(test_v25.impronte(), indent=1))"
 ```
 
 Le prove hanno nomi leggibili, per esempio: `test_agente_fuori_pacchetto_rifiutato_dal_server`, `test_azione_esterna_di_un_lavoro_automatico_aspetta_approvazione`, `test_un_agente_puo_solo_proporre_e_serve_la_conferma`, `test_ritorno_falsificato_rifiutato`, `test_due_processi_non_eseguono_lo_stesso_lavoro`. Altre, della versione 3: `test_spegnere_un_agente_lo_blocca_davvero_e_solo_per_quell_azienda`, `test_file_isolati_tra_aziende_su_api_e_su_disco`, `test_la_nuova_azienda_non_vede_niente_delle_altre`, `test_il_nome_del_file_non_diventa_mai_un_percorso`. Le prove sono state a loro volta controllate inserendo difetti nel codice, uno alla volta: 15 per la versione 2 e 26 per la versione 3, tutti scoperti (uno dei 26 solo dopo aver tolto anche la seconda protezione che lo copriva).
@@ -476,7 +498,8 @@ server/app.py       API e permessi            server/agents.py     motore agenti
 server/tools.py     strumenti                 server/connectors.py credenziali e servizi esterni
 server/google.py    accesso Google            server/scheduler.py  lavori automatici
 server/memory.py    memoria e documenti       server/news.py       novità
-server/llm.py       Claude, Kimi, ChatGPT     server/fake_llm.py   modello finto (demo e prove)
+server/llm.py       adattatori Messages e Chat Completions   server/fake_llm.py   modello finto (demo e prove)
+server/gateway.py   gateway: fornitore, cambi, chiamate       server/registry.py   registro dei modelli
 server/auth.py      password e sessioni       server/audit.py      registro a catena di hash
 server/db.py        database e aggiornamenti  server/ops.py        aziende, utenti, arresto
 server/team.py      agenti scelti             server/registration.py registrazione e verifica email
@@ -488,5 +511,5 @@ packages/email      posta dal computer        packages/modello     modello local
 launcher/           il programma per il computer del cliente (lo stesso che il sito fa scaricare)
 web/app.js          schermata                 web/office.js        stanza, postazioni, personaggi
 web/vendor/mini3d.js motore 3D locale (WebGL) storage/             file delle aziende (creata al primo caricamento)
-tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v24.py)
+tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v25.py)
 ```

@@ -109,7 +109,7 @@ def view(con):
             value = "1" if value.strip().lower() in ("1", "aperta") else "0"
         out.append({"group": group, "key": key, "label": label, "secret": secret, "kind": kind, "set": bool(panel or env),
                     "value": value, "source": "pannello" if panel else (".env" if env else "")})
-    return {"fields": out, "encrypted": bool(connectors._fernet()), "webhook_url": config.get("SFB_PUBLIC_URL", "").rstrip("/") + "/api/billing/webhook",
+    return {"fields": out, "encrypted": connectors.encryption_active(), "webhook_url": config.get("SFB_PUBLIC_URL", "").rstrip("/") + "/api/billing/webhook",
             "meta_redirect_uri": config.get("SFB_PUBLIC_URL", "").rstrip("/") + "/api/social/meta/callback"}
 
 
@@ -146,8 +146,12 @@ def save(con, user, values):
     if unknown:
         raise ApiError(400, "Impostazione sconosciuta: %s." % ", ".join(sorted(map(str, unknown)))[:200])
     clean = {k: _clean(k, v) for k, v in values.items()}
-    f = connectors._fernet()
-    if not f and config.get("SFB_ALLOW_PLAINTEXT_TOKENS") != "1" and any(BY_KEY[k][3] and v for k, v in clean.items()):
+    try:
+        f = connectors._fernet()
+    except connectors.ConnectorError as e:  # chiave impostata ma cifratura rotta: non si salva niente, nemmeno in chiaro
+        raise ApiError(400, str(e))
+    # Senza cifratura i segreti non si salvano. La scappatoia delle prove vale solo in demo (connectors.plaintext_allowed).
+    if not f and not connectors.plaintext_allowed() and any(BY_KEY[k][3] and v for k, v in clean.items()):
         raise ApiError(400, "Per salvare chiavi e password dal pannello serve la cifratura: metti SFB_SECRET_KEY nel file .env "
                             "(la crea «python3 manage.py init») e installa il pacchetto cryptography.")
     stored = _stored(con)
