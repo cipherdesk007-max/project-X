@@ -55,6 +55,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -81,6 +82,8 @@ DOWNLOAD_SECONDS = 600            # tempo massimo per scaricare un file
 POLL_DELAYS = (5, 10, 20, 30, 60)  # pause tra un controllo e l'altro, poi sempre l'ultima
 JOB_MINUTES = {"immagine": 30, "video": 90}  # oltre, il lavoro si dà per perso
 MAX_FAILURES = 8                  # controlli o scaricamenti non riusciti di fila prima di arrendersi
+LOST_RESULT = ("Il risultato era arrivato subito dal fornitore, ma il server si è fermato mentre lo salvava e non si può chiedere di nuovo: "
+               "se il file è entrato, lo trovi nell'Archivio Media. Se serve ancora, chiedi di nuovo il lavoro.")
 STALE_SECONDS = 3600              # un passo preso e mai chiuso da tanto: il processo che lo faceva non c'è più
 POLL = 3                          # secondi di pausa del thread quando non c'è niente da fare
 JOB_SECONDS_GUESS = 5             # per il tetto in euro, una clip pagata a secondi già mandata al fornitore vale 5 secondi finché non arriva
@@ -582,10 +585,21 @@ def _pending_micro(con, tenant_id):
     """Costo stimato dei lavori di immagini e clip già mandati al fornitore e non ancora arrivati. Nel registro delle chiamate si scrive
     quando il file arriva (_deliver), ma il fornitore lo fa pagare già: per il tetto in euro conta da subito. Prima tre lavori mandati uno
     dopo l'altro passavano tutti il controllo con la spesa del mese ancora a zero."""
-    total = 0
-    for r in con.execute("SELECT unit, price_micro FROM media_jobs WHERE tenant_id=? AND status IN ('inviato','controllo') AND price_micro IS NOT NULL",
+    # Una lettura sola, così un lavoro che passa da «invio» a «controllo» proprio adesso si conta comunque una volta.
+    total, unsaved = 0, set()
+    for r in con.execute("SELECT id, status, unit, price_micro FROM media_jobs WHERE tenant_id=? AND status IN ('invio','inviato','controllo')",
                          (tenant_id,)):
-        total += r["price_micro"] * (JOB_SECONDS_GUESS if r["unit"] == "secondo" else 1)
+        if r["status"] == "invio":
+            unsaved.add(r["id"])
+        elif r["price_micro"] is not None:
+            total += r["price_micro"] * (JOB_SECONDS_GUESS if r["unit"] == "secondo" else 1)
+    # E quelli inviati che aspettano di essere salvati, con il database occupato: solo finché nel database sono ancora «invio». Appena
+    # salvati li conta la riga qui sopra, e appena chiusi la riga del registro delle chiamate: mai due volte.
+    with _pending_lock:
+        sent = [j for j, _, what in _pending.values()
+                if what == "invio" and j["id"] in unsaved and j.get("price_micro") is not None]
+    for j in sent:
+        total += j["price_micro"] * (JOB_SECONDS_GUESS if j.get("unit") == "secondo" else 1)
     return total
 
 
@@ -699,8 +713,15 @@ def speak(con, tenant, user, text, voice="", title=""):
             raise error
         try:
             asset, info = _store(con, tenant, user["id"], target, "audio", title, "Voce")
-        except LLMError as e:
+        except LLMError as e:  # il file non è un audio valido: il fornitore non ha dato quello che serviva
             gateway._record(con, caller, alias, "voce", row, s, "errore", (0, 0), failures, e)
+            raise
+        except Exception as e:
+            # Il fornitore ha consegnato l'audio e lo fa pagare, ma salvarlo non è riuscito (per esempio il database occupato oltre
+            # l'attesa, che per chi chiede diventa «riprova»): la chiamata si conta lo stesso, con quello che è stato prodotto.
+            gateway._record(con, caller, alias, "voce", row, s, "ok", (0, 0), failures,
+                            "audio prodotto ma non salvato nell'Archivio Media (%s)" % type(e).__name__,
+                            quantity=_quantity(row, chars=len(text), seconds=_seconds(target)))
             raise
         seconds = _seconds(target, info)
         gateway._record(con, caller, alias, "voce", row, s, "ok", (0, 0), failures, quantity=_quantity(row, chars=len(text), seconds=seconds))
@@ -815,6 +836,56 @@ def jobs(con, tenant_id, limit=10):
                                "WHERE tenant_id=? ORDER BY id DESC LIMIT ?", (tenant_id, limit)))
 
 
+# ---------- passi dei lavori rimasti a metà con il database occupato ----------
+# Dopo una risposta del fornitore, che fa pagare, il lavoro va salvato: il suo numero presso il fornitore, i file arrivati, la riga nel
+# registro delle chiamate. Se in quel momento il database resta occupato oltre l'attesa (succede solo oltre la capacità del server), il
+# passo che manca aspetta qui e lo rifà il giro successivo (tick), prima di ogni altra cosa; recover non tocca questi lavori. Un server
+# spento prima perde il passo: allora vale recover (un invio a metà si chiude con un errore, un controllo a metà si rifà).
+
+_pending = {}                    # lavoro -> (lavoro, funzione(con) che finisce il passo, «invio» o «consegna»)
+_pending_lock = threading.Lock()
+
+
+def _wait(job, step, what):
+    with _pending_lock:
+        _pending[job["id"]] = (job, step, what)
+
+
+def _resume(con):
+    """Rifà i passi rimasti a metà, nell'ordine in cui aspettano. Si ferma al primo che trova il database ancora occupato. Ritorna
+    (quanti ne ha finiti, True se si è fermato sul database occupato). Un errore che non è il database occupato chiude il lavoro."""
+    with _pending_lock:
+        waiting = list(_pending.items())
+    done = 0
+    for job_id, (job, step, what) in waiting:
+        try:
+            step(con)
+        except Exception as e:
+            if gateway.busy(e):
+                return done, True
+            if config.get("SFB_QUIET") != "1":
+                traceback.print_exc()
+            _forget(job_id, step)
+            err = LLMError("Errore imprevisto: %s" % type(e).__name__)
+            try:
+                _fail(con, job, err)
+            except Exception as again:
+                if not gateway.busy(again):
+                    raise
+                _wait(job, lambda c, j=job: _fail(c, j, err), "errore")
+                return done, True
+            continue
+        _forget(job_id, step)
+        done += 1
+    return done, False
+
+
+def _forget(job_id, step):
+    with _pending_lock:
+        if job_id in _pending and _pending[job_id][1] is step:  # il passo può averne lasciato un altro al suo posto
+            _pending.pop(job_id, None)
+
+
 def _route_of(job):
     """La riga del registro com'era all'invio (unità e prezzo dell'invio): serve per il registro delle chiamate anche se nel frattempo
     il gestore l'ha cambiata o tolta."""
@@ -871,23 +942,42 @@ def _submit(con, job, now):
     res, row, s, failures, error = gateway._dispatch(con, alias, chain, False, prepare, call, caller)
     if error is not None:
         gateway._record(con, caller, alias, job["kind"], row, s, "errore", (0, 0), failures, error)
-        return _fail(con, job, error, record=False)
+        try:
+            return _fail(con, job, error, record=False)
+        except Exception as e:
+            if not gateway.busy(e):
+                raise
+            _wait(job, lambda c: _fail(c, job, error, record=False), "errore")
+            return None
     snapshot = {"route_id": row["id"], "provider": row["provider"], "adapter": row["adapter"], "model": s["model"], "unit": row["unit"],
                 "price_micro": row["price_micro"], "fallback": json.dumps(failures, ensure_ascii=False)}
     job.update(snapshot)
-    con.execute("UPDATE media_jobs SET route_id=?, provider=?, adapter=?, model=?, unit=?, price_micro=?, fallback=?, submitted_at=? WHERE id=?",
-                (row["id"], row["provider"], row["adapter"], s["model"], row["unit"], row["price_micro"], snapshot["fallback"], now, job["id"]))
-    if "files" in res:  # il fornitore ha risposto subito con il risultato
-        con.execute("UPDATE media_jobs SET status='controllo', claimed_at=? WHERE id=?", (now, job["id"]))
-        return _deliver(con, job, res["files"], now, final=True)
-    con.execute("UPDATE media_jobs SET status='inviato', remote_id=?, next_check_at=? WHERE id=? AND status='invio'",
-                (res["remote_id"], now + POLL_DELAYS[0], job["id"]))
+    files = res.get("files")  # il fornitore ha risposto subito con il risultato (immagini), oppure ha preso il lavoro (remote_id)
+    status, remote, check_at = ("controllo", None, None) if files is not None else ("inviato", res["remote_id"], now + POLL_DELAYS[0])
+
+    def save(c):
+        """Fornitore, prezzo e stato del lavoro in una scrittura sola: senza, un lavoro inviato (e pagato) non si potrebbe più seguire."""
+        if c.execute("UPDATE media_jobs SET route_id=?, provider=?, adapter=?, model=?, unit=?, price_micro=?, fallback=?, submitted_at=?, "
+                     "status=?, remote_id=COALESCE(?, remote_id), next_check_at=COALESCE(?, next_check_at), claimed_at=? WHERE id=? AND status='invio'",
+                     (row["id"], row["provider"], row["adapter"], s["model"], row["unit"], row["price_micro"], snapshot["fallback"], now,
+                      status, remote, check_at, now, job["id"])).rowcount != 1:
+            return  # il lavoro non è più da inviare (cancellato con l'azienda, o chiuso)
+        if files is not None:
+            _deliver(c, dict(job, status="controllo"), files, now, final=True)
+    try:
+        save(con)
+    except Exception as e:
+        if not gateway.busy(e):
+            raise
+        _wait(job, save, "invio")
     return None
 
 
 def _check(con, job, now):
     route = con.execute("SELECT * FROM model_routes WHERE id=?", (job["route_id"],)).fetchone()
-    if not route or route["adapter"] != job["adapter"] or "status" not in ADAPTERS.get(job["adapter"], {}):
+    if "status" not in ADAPTERS.get(job["adapter"], {}):  # risultato arrivato subito (immagini compatibili OpenAI): niente da ricontrollare
+        return _fail(con, job, LLMError(LOST_RESULT))
+    if not route or route["adapter"] != job["adapter"]:
         return _fail(con, job, LLMError("Il fornitore di questo lavoro non è più nel registro: il lavoro non si può più controllare."))
     s = _settings(dict(route))
     if registry.secret_of(dict(route))[1] is not None:
@@ -910,7 +1000,19 @@ def _check(con, job, now):
 
 def _deliver(con, job, refs, now, final):
     """Scarica i file del risultato, li controlla e li mette nell'Archivio Media. `final`: il risultato non si può chiedere di nuovo al
-    fornitore (immagini che rispondono subito), quindi uno scaricamento non riuscito chiude il lavoro invece di farlo riprovare."""
+    fornitore (immagini che rispondono subito), quindi uno scaricamento non riuscito chiude il lavoro invece di farlo riprovare.
+    Con il database occupato oltre l'attesa il passo aspetta (_wait) e il giro dopo lo rifà: i file già entrati nell'archivio non si
+    doppiano (stesso contenuto, stesso file) e la chiamata si scrive una volta sola, insieme alla chiusura del lavoro."""
+    try:
+        return _deliver_once(con, job, refs, now, final)
+    except Exception as e:
+        if not gateway.busy(e):
+            raise
+        _wait(job, lambda c: _deliver_once(c, job, refs, int(time.time()), final), "consegna")
+        return None
+
+
+def _deliver_once(con, job, refs, now, final):
     tenant = _tenant(con, job["tenant_id"])
     expected = "immagine" if job["kind"] == "immagine" else "video"
     stored, seconds, problem, transient = [], 0.0, None, False
@@ -940,13 +1042,28 @@ def _deliver(con, job, refs, now, final):
     quantity = _quantity(row, seconds=seconds if seconds else None, files=len(stored)) if row else None
     cap = (tenant or {}).get("monthly_euro_cap_micro") or 0
     before = gateway.month_cost_micro(con, job["tenant_id"]) if cap else 0
-    gateway._record(con, llm.Caller(con, job["tenant_id"], job["requested_by"]), job["alias"], job["kind"], row, s, "ok", (0, 0),
-                    json.loads(job["fallback"] or "[]"), quantity=quantity)
+    with db.transaction(con):  # chiusura del lavoro e riga del registro insieme: rifatte dopo un database occupato, non contano due volte
+        if con.execute("UPDATE media_jobs SET status='fatto', asset_ids=?, error='', done_at=? WHERE id=? AND status NOT IN ('fatto','errore')",
+                       (json.dumps(stored), db.now(), job["id"])).rowcount != 1:
+            return None
+        gateway._record(con, llm.Caller(con, job["tenant_id"], job["requested_by"]), job["alias"], job["kind"], row, s, "ok", (0, 0),
+                        json.loads(job["fallback"] or "[]"), quantity=quantity)
+    try:
+        _delivered(con, job, stored, cap, before)
+    except Exception as e:  # il lavoro è chiuso e scritto: con il database occupato si perde solo l'avviso
+        if not gateway.busy(e):
+            raise
+        if config.get("SFB_QUIET") != "1":
+            sys.stderr.write("lavoro media n. %d finito, avviso non scritto: database occupato\n" % job["id"])
+    return None
+
+
+def _delivered(con, job, stored, cap, before):
+    """Gli avvisi di un lavoro finito: alla soglia dell'80% del tetto in euro, e il file pronto."""
     if cap and before < 0.8 * cap <= gateway.month_cost_micro(con, job["tenant_id"]):  # come in chat: una volta sola, alla soglia
         news.add(con, job["tenant_id"], "consumi", "Spesa all'80% del tetto del mese",
                  "L'azienda ha speso l'80%% dei %s euro del mese (costo stimato di testo, voce, trascrizioni, immagini e video). Al 100%% "
                  "gli agenti si fermano fino al mese prossimo, salvo che il gestore alzi il tetto." % registry.money(cap))
-    con.execute("UPDATE media_jobs SET status='fatto', asset_ids=?, error='', done_at=? WHERE id=?", (json.dumps(stored), db.now(), job["id"]))
     numbers = ", ".join(str(a) for a in stored)
     if job["kind"] == "immagine":
         news.add(con, job["tenant_id"], "video", "Immagine pronta (lavoro n. %d)" % job["id"],
@@ -955,18 +1072,28 @@ def _deliver(con, job, refs, now, final):
         news.add(con, job["tenant_id"], "video", "Clip pronta (lavoro n. %d)" % job["id"],
                  "È nell'Archivio Media, file n. %s. Il Video Editor la monta come le altre clip." % numbers)
     audit.record(con, job["tenant_id"], job["requested_by"], "generazione_finita", {"id": job["id"], "tipo": job["kind"], "esito": "ok", "file": stored})
-    return None
 
 
 def recover(con, now, at_start=False):
     """Lavori rimasti a metà di un passo. All'avvio del server nessun passo può essere in corso; durante, vale chi è fermo da troppo.
     - «invio»: non si sa se il fornitore l'abbia preso. Non si rimanda (si pagherebbe due volte): finisce con un errore che lo spiega.
-    - «controllo»: controllare e scaricare si possono ripetere senza danni: il lavoro torna ad aspettare il prossimo controllo."""
+    - «controllo»: controllare e scaricare si possono ripetere senza danni: il lavoro torna ad aspettare il prossimo controllo. Tranne un
+      risultato arrivato subito (immagini compatibili OpenAI), che non si può chiedere di nuovo: finisce con un errore che lo spiega."""
     limit = now if at_start else now - STALE_SECONDS
+    with _pending_lock:
+        waiting = sorted(_pending)  # questi hanno un passo che aspetta il database (vedi _resume): non sono fermi
     for job in db.rows(con.execute("SELECT * FROM media_jobs WHERE status='invio' AND claimed_at<=?", (limit,))):
+        if job["id"] in waiting:
+            continue
         _fail(con, job, LLMError("Il server si è fermato mentre mandava il lavoro al fornitore: per non pagarlo due volte non lo rimando da solo. "
                                  "Se serve ancora, chiedilo di nuovo."))
-    con.execute("UPDATE media_jobs SET status='inviato', next_check_at=? WHERE status='controllo' AND claimed_at<=?", (now, limit))
+    for job in db.rows(con.execute("SELECT * FROM media_jobs WHERE status='controllo' AND claimed_at<=?", (limit,))):
+        if job["id"] in waiting:
+            continue
+        if "status" in ADAPTERS.get(job["adapter"], {}):
+            con.execute("UPDATE media_jobs SET status='inviato', next_check_at=? WHERE id=? AND status='controllo'", (now, job["id"]))
+        else:
+            _fail(con, job, LLMError(LOST_RESULT))
 
 
 def _claim(con, now):
@@ -987,22 +1114,39 @@ def tick(now=None, limit=10):
     now = int(time.time() if now is None else now)
     con = db.connect()
     try:
-        recover(con, now)
-        done = 0
-        while done < limit:
-            job = _claim(con, now)
-            if job is None:
-                break
-            try:
-                (_submit if job["status"] == "invio" else _check)(con, job, now)
-            except Exception as e:  # un lavoro rotto non ferma gli altri
-                if config.get("SFB_QUIET") != "1":
-                    traceback.print_exc()
-                _fail(con, job, LLMError("Errore imprevisto: %s" % type(e).__name__))
-            done += 1
+        done, stuck = _resume(con)
+        if stuck:  # il database è ancora occupato: il resto del giro aspetterebbe una seconda volta
+            return done
+        try:
+            recover(con, now)
+            while done < limit:
+                job = _claim(con, now)
+                if job is None:
+                    break
+                done += _step(con, job, now)
+        except Exception as e:
+            if not gateway.busy(e):
+                raise
         return done
     finally:
         con.close()
+
+
+def _step(con, job, now):
+    """Un passo di un lavoro preso da _claim. Ritorna 1; con il database occupato alza l'errore, così il giro si ferma lì."""
+    try:
+        (_submit if job["status"] == "invio" else _check)(con, job, now)
+    except Exception as e:  # un lavoro rotto non ferma gli altri
+        if gateway.busy(e):  # il database è rimasto occupato oltre l'attesa: nessun errore da scrivere, si riprova al giro dopo
+            if job["status"] == "controllo" and job["id"] not in _pending:
+                _wait(job, lambda c, j=job: _later(c, j, int(time.time()), failed=True), "consegna")
+            if config.get("SFB_QUIET") != "1":
+                sys.stderr.write("lavoro media n. %d: database occupato, riprovo al giro dopo\n" % job["id"])
+            raise
+        if config.get("SFB_QUIET") != "1":
+            traceback.print_exc()
+        _fail(con, job, LLMError("Errore imprevisto: %s" % type(e).__name__))
+    return 1
 
 
 def start():

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import struct
 import subprocess
 import tempfile
@@ -96,6 +97,7 @@ class FintoMedia:
         self.audio, self.transcript, self.image, self.image_url = wav(1.5), "Buongiorno a tutti. Decidiamo il menu di Natale.", PNG, None
         self.submit_body = None  # se c'è, la risposta all'invio di un lavoro (per un fornitore che risponde male)
         self.fail_text = None    # se c'è, il messaggio d'errore al posto di quello con la chiave
+        self.before = None       # se c'è, chiamata con (metodo, percorso) prima di rispondere: per esempio per occupare il database
         me = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -118,6 +120,8 @@ class FintoMedia:
                 parts = urllib.parse.urlsplit(self.path)
                 path, headers = parts.path, {k.lower(): v for k, v in self.headers.items()}
                 me.seen.append({"method": method, "path": path, "query": parts.query, "headers": headers, "raw": raw})
+                if me.before:
+                    me.before(method, path)
                 for prefix, codes in me.fail.items():
                     if path.startswith(prefix) and codes:
                         key = headers.get("authorization") or headers.get("xi-api-key") or ""
@@ -265,6 +269,39 @@ class Media(Base):
         tenant = dict(con.execute("SELECT * FROM tenants WHERE id=?", (tid,)).fetchone())
         user = dict(con.execute("SELECT * FROM users WHERE tenant_id=?", (tid,)).fetchone())
         return token, tid, con, tools.Ctx(con, tenant, user)
+
+    def hold_database(self, when):
+        """Un'altra connessione occupa il database (come un server oltre la sua capacità) la prima volta che il fornitore finto riceve una
+        richiesta per cui `when(metodo, percorso)` è vero, e lo tiene finché la prova non chiama release()."""
+        other = sqlite3.connect(str(config.db_path()), timeout=5, isolation_level=None, check_same_thread=False)
+        self.addCleanup(other.close)
+        state = {"held": False, "done": False}
+
+        def take(method, path):
+            if when(method, path) and not state["done"]:
+                other.execute("BEGIN IMMEDIATE")
+                state.update(held=True, done=True)
+
+        def release():
+            if state["held"]:
+                other.execute("ROLLBACK")
+                state["held"] = False
+        self.addCleanup(release)
+        return take, release
+
+    def short_wait(self):
+        """Le connessioni aperte dal server aspettano un database occupato 50 millisecondi invece di 15 secondi: la prova non resta ferma."""
+        original = db.connect
+
+        def connect(*a, **k):
+            c = original(*a, **k)
+            c.execute("PRAGMA busy_timeout=50")
+            return c
+        patch = mock.patch.object(db, "connect", connect)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(gateway._unwritten.clear)
+        self.addCleanup(mediacalls._pending.clear)
 
     def tool(self, ctx, agent, name, args):
         events = []
@@ -662,6 +699,213 @@ class Media(Base):
             fh.write(mini_mp4(2.5))
         self.assertAlmostEqual(mediacalls._seconds(path), 2.5, msg="senza ffprobe la durata di un MP4 si legge dalla sua intestazione")
 
+    def test_voce_pagata_si_conta_anche_con_il_database_occupato(self):
+        """Il fornitore consegna la voce (e la fa pagare), poi il database resta occupato oltre l'attesa: l'audio non entra nell'archivio
+        e chi la chiede riceve l'errore, che per lui diventa «riprova»; la chiamata però si conta, con i caratteri e il costo."""
+        self.short_wait()
+        f = self.fake()
+        self.add(alias="voce", provider="Voce sotto carico", adapter="openai-voce", kind="voce", base_url=f.url + "/v1",
+                 model="tts-1@alloy", unit="caratteri", price="1")
+        _, tid, con, ctx = self.company("Voce occupata")
+        take, release = self.hold_database(lambda method, path: path == "/v1/audio/speech")
+        f.before = take
+        before = gateway.month_cost_micro(con, tid)
+        files = con.execute("SELECT COUNT(*) FROM media_assets WHERE tenant_id=?", (tid,)).fetchone()[0]
+        text = "Buongiorno a tutti, il negozio apre alle nove."
+        with self.assertRaises(sqlite3.OperationalError):
+            mediacalls.speak(con, ctx.tenant, ctx.user, text)
+        self.assertEqual(len(f.calls("POST", "/v1/audio/speech")), 1)
+        self.assertEqual(gateway.month_cost_micro(con, tid), before + len(text) * 1000, "pagata: conta subito nella spesa (1 euro ogni 1.000 caratteri)")
+        release()
+        self.assertEqual(gateway.flush_unwritten(con), 1)
+        row = self.calls(tenant_id=tid)[-1]
+        self.assertEqual((row["alias"], row["outcome"], row["units"], row["cost_micro"]), ("voce", "ok", len(text), len(text) * 1000))
+        self.assertIn("non salvato", row["error"])
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM media_assets WHERE tenant_id=?", (tid,)).fetchone()[0], files)
+
+    def test_immagine_pagata_non_si_perde_con_il_database_occupato(self):
+        """Il fornitore risponde subito con l'immagine (e la fa pagare); in quel momento il database resta occupato oltre l'attesa. Il passo
+        aspetta e il giro dopo lo finisce: lavoro chiuso, file nell'archivio, una sola riga nel registro con il costo, un solo invio."""
+        self.short_wait()
+        f = self.fake()
+        self.add(alias="immagini", provider="Immagini sotto carico", adapter="openai-immagini", kind="immagine", base_url=f.url + "/v1",
+                 model="m", unit="immagine", price="0,04")
+        _, tid, con, ctx = self.company("Immagini occupate")
+        take, release = self.hold_database(lambda method, path: path == "/v1/images/generations")
+        f.image_url, f.files["vetrina.png"] = f.url + "/files/vetrina.png", PNG
+        during = []
+
+        def watch(method, path):
+            take(method, path)
+            if path.startswith("/files/"):  # mentre il file arriva, il passo rifatto: per il tetto il lavoro conta una volta sola
+                c = db.connect()
+                during.append(mediacalls._pending_micro(c, tid))
+                c.close()
+        f.before = watch
+        job_id = mediacalls.enqueue(con, ctx.tenant, ctx.user, "video", "immagine", "Un gatto in vetrina")
+        mediacalls.tick(now=self.now)
+        self.assertEqual(self.job(job_id)["status"], "invio", "il passo aspetta il database")
+        self.assertIn(job_id, mediacalls._pending)
+        self.assertEqual(self.calls(tenant_id=tid), [])
+        self.assertEqual(mediacalls._pending_micro(con, tid), 40000, "inviato e pagato: per il tetto in euro conta già")
+        with mock.patch.object(mediacalls, "recover", wraps=mediacalls.recover) as recover:
+            mediacalls.tick(now=self.now + mediacalls.STALE_SECONDS + 1)  # ancora occupato: il passo resta e il giro si ferma lì
+        recover.assert_not_called()  # senza aspettare il database una seconda volta (e recover non chiude un lavoro che ha un passo in attesa)
+        self.assertEqual(self.job(job_id)["status"], "invio")
+        release()
+        real_delivered, at_notice = mediacalls._delivered, []
+
+        def spy(c, *a):  # mentre si scrivono gli avvisi il lavoro è chiuso e la sua riga conta già nella spesa: la stima non lo conta più
+            at_notice.append(mediacalls._pending_micro(c, tid))
+            return real_delivered(c, *a)
+        with mock.patch.object(mediacalls, "_delivered", spy):
+            mediacalls.tick(now=self.now + mediacalls.STALE_SECONDS + 2)
+        self.assertEqual(at_notice, [0])
+        job = self.job(job_id)
+        self.assertEqual(job["status"], "fatto", job["error"])
+        self.assertEqual(len(json.loads(job["asset_ids"])), 1)
+        self.assertEqual([(r["outcome"], r["units"], r["cost_micro"]) for r in self.calls(tenant_id=tid)], [("ok", 1, 40000)])
+        self.assertEqual(len(f.calls("POST", "/v1/images/generations")), 1, "il fornitore ha ricevuto il lavoro una volta sola")
+        self.assertNotIn(job_id, mediacalls._pending)
+        self.assertEqual(during, [40000], "durante l'arrivo del file la stima del lavoro conta una volta, non due")
+
+    def test_immagine_subito_pronta_interrotta_da_un_riavvio_lo_dice(self):
+        """Un risultato arrivato subito (immagini compatibili OpenAI) non si può chiedere di nuovo al fornitore. Se il server si ferma mentre
+        lo salva, alla ripartenza il lavoro si chiude con un errore che dice com'è andata (non «fornitore non più nel registro»), senza
+        un secondo invio."""
+        self.short_wait()
+        f = self.fake()
+        self.add(alias="immagini", provider="Immagini con indirizzo", adapter="openai-immagini", kind="immagine", base_url=f.url + "/v1",
+                 model="m", unit="immagine", price="0,04")
+        f.image_url, f.files["notte.png"] = f.url + "/files/notte.png", PNG
+        _, tid, con, ctx = self.company("Riavvio a metà")
+        take, release = self.hold_database(lambda method, path: method == "GET" and path.startswith("/files/"))
+        f.before = take
+        job_id = mediacalls.enqueue(con, ctx.tenant, ctx.user, "video", "immagine", "Una piazza di notte")
+        mediacalls.tick(now=self.now)
+        self.assertEqual(self.job(job_id)["status"], "controllo")
+        mediacalls._pending.clear()                            # il server si spegne: il passo in memoria si perde
+        release()
+        mediacalls.recover(con, self.now + 10, at_start=True)  # e riparte
+        job = self.job(job_id)
+        self.assertEqual(job["status"], "errore")
+        self.assertIn("non si può chiedere di nuovo", job["error"])
+        self.assertNotIn("non è più nel registro", job["error"])
+        self.assertEqual(mediacalls.tick(now=self.now + 20), 0)
+        self.assertEqual(len(f.calls("POST", "/v1/images/generations")), 1, "nessun secondo invio")
+
+    def test_lavoro_arrivato_con_il_database_occupato_si_scrive_una_volta(self):
+        """Il fornitore ha finito il lavoro; mentre il file arriva il database resta occupato oltre l'attesa. Il passo aspetta e il giro dopo
+        lo rifà: un solo file nell'archivio, una sola riga nel registro con il costo, nessun secondo invio."""
+        self.short_wait()
+        f = self.fake()
+        self.add(alias="immagini", provider="Replicate sotto carico", adapter="replicate", kind="immagine", base_url=f.url + "/v1",
+                 model="black-forest-labs/flux-schnell", key=SEGRETO, unit="immagine", price="0,003")
+        _, tid, con, ctx = self.company("Arrivo occupato")
+        job_id = mediacalls.enqueue(con, ctx.tenant, ctx.user, "video", "immagine", "Un cane al mare")
+        mediacalls.tick(now=self.now)
+        remote = self.job(job_id)["remote_id"]
+        f.predictions[remote].update(status="succeeded", output=[f.url + "/files/cane.png"])
+        f.files["cane.png"] = PNG
+        take, release = self.hold_database(lambda method, path: method == "GET" and path.startswith("/files/"))
+        f.before = take
+        mediacalls.tick(now=self.now + 100)
+        self.assertEqual(self.job(job_id)["status"], "controllo")
+        self.assertIn(job_id, mediacalls._pending)
+        release()
+        mediacalls.tick(now=self.now + 101)
+        job = self.job(job_id)
+        self.assertEqual(job["status"], "fatto", job["error"])
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM media_assets WHERE tenant_id=?", (tid,)).fetchone()[0], 1)
+        self.assertEqual([(r["outcome"], r["units"], r["cost_micro"]) for r in self.calls(tenant_id=tid)], [("ok", 1, 3000)])
+        self.assertEqual(len(f.calls("POST", "/v1/predictions")), 1, "un solo invio")
+        self.assertEqual(len(f.calls("GET", "/v1/predictions/")), 1, "riparte dal file arrivato, senza chiedere di nuovo lo stato al fornitore")
+
+    def test_immagine_subito_pronta_con_il_database_occupato_mentre_arriva(self):
+        """Il fornitore risponde subito con l'indirizzo dell'immagine; mentre il file arriva il database resta occupato oltre l'attesa. Un
+        risultato così non si può chiedere di nuovo al fornitore: il passo aspetta e il giro dopo lo finisce, invece di chiudere il lavoro."""
+        self.short_wait()
+        f = self.fake()
+        self.add(alias="immagini", provider="Immagini con indirizzo", adapter="openai-immagini", kind="immagine", base_url=f.url + "/v1",
+                 model="m", unit="immagine", price="0,04")
+        f.image_url, f.files["vetrina.png"] = f.url + "/files/vetrina.png", PNG
+        _, tid, con, ctx = self.company("Arrivo subito occupato")
+        take, release = self.hold_database(lambda method, path: method == "GET" and path.startswith("/files/"))
+        f.before = take
+        job_id = mediacalls.enqueue(con, ctx.tenant, ctx.user, "video", "immagine", "Una vetrina a Natale")
+        mediacalls.tick(now=self.now)
+        self.assertEqual(self.job(job_id)["status"], "controllo")
+        self.assertIn(job_id, mediacalls._pending)
+        release()
+        mediacalls.tick(now=self.now + 1)
+        job = self.job(job_id)
+        self.assertEqual(job["status"], "fatto", job["error"])
+        self.assertEqual([(r["outcome"], r["units"], r["cost_micro"]) for r in self.calls(tenant_id=tid)], [("ok", 1, 40000)])
+        self.assertEqual(len(f.calls("POST", "/v1/images/generations")), 1)
+
+    def test_oltre_il_massimo_in_attesa_si_perde_una_riga_che_nessuno_sta_scrivendo(self):
+        """Oltre il massimo di righe in attesa se ne perde una: la più vecchia che nessuno sta scrivendo. Una riga «presa» da un tentativo
+        può finire nel database proprio in quel momento: toglierla farebbe dire al log «persa» per una riga che invece c'è."""
+        self.addCleanup(gateway._unwritten.clear)
+        con = db.connect()
+        self.addCleanup(con.close)
+        key = gateway._db_file(con)
+        gateway._unwritten[key] = [{"created_at": "r0", "_presa": True}, {"created_at": "r1"}]
+        with mock.patch.object(gateway, "UNWRITTEN_MAX", 2):
+            gateway._keep(con, {"created_at": "r2"})
+        self.assertEqual([w["created_at"] for w in gateway._unwritten[key]], ["r0", "r2"])
+
+    def test_riga_del_registro_non_si_perde_con_il_database_occupato(self):
+        """Oltre la capacità SQLite può restare occupato più dell'attesa: la riga della chiamata aspetta in memoria, conta già nella spesa
+        del mese (il tetto in euro resta giusto) e la scrive il giro periodico appena il database si libera, una volta sola."""
+        from server import scheduler
+        self.addCleanup(gateway._unwritten.clear)  # se la prova si ferma a metà, la riga non finisce nelle prove dopo
+        f = self.fake()
+        self.add(alias="voce", provider="Voce occupata", adapter="openai-voce", kind="voce", base_url=f.url + "/v1",
+                 model="tts-1@alloy", unit="caratteri", price="1")
+        token, tid, con, ctx = self.company("Database occupato")
+        row = registry.serving(registry.routes(con, "voce"))[0]
+        caller = llm.Caller(con, tid, ctx.user["id"])
+        before = gateway.month_cost_micro(con, tid)
+        written = len(self.calls(tenant_id=tid))
+        other = db.connect()
+        self.addCleanup(other.close)
+        other.execute("BEGIN IMMEDIATE")          # un'altra connessione tiene il database occupato
+        con.execute("PRAGMA busy_timeout=50")
+        old_quiet = os.environ.get("SFB_QUIET")
+        os.environ["SFB_QUIET"] = "1"
+        try:
+            gateway._record(con, caller, "voce", "voce", row, {"model": "tts-1"}, "ok", (0, 0), [], quantity=2000)
+        finally:
+            if old_quiet is None:
+                os.environ.pop("SFB_QUIET", None)
+            else:
+                os.environ["SFB_QUIET"] = old_quiet
+        self.assertEqual(len(self.calls(tenant_id=tid)), written, "con il database occupato la riga non è ancora scritta")
+        self.assertEqual(gateway.month_cost_micro(con, tid), before + 2000000, "ma conta già nella spesa del mese: 2.000 caratteri a 1 euro ogni 1.000")
+        self.assertEqual(gateway.flush_unwritten(con), 0, "ancora occupato: la riga resta ad aspettare")
+        tried = []
+
+        def flush_waiting():  # un tentativo che aspetta il database (qui 1 secondo, sul server fino a 15)
+            c = db.connect()
+            c.execute("PRAGMA busy_timeout=1000")
+            tried.append(gateway.flush_unwritten(c))
+            c.close()
+        t = threading.Thread(target=flush_waiting)
+        t.start()
+        time.sleep(0.3)
+        self.assertEqual(gateway.month_cost_micro(con, tid), before + 2000000, "mentre si prova a scriverla la riga conta ancora nella spesa")
+        t.join()
+        self.assertEqual(tried, [0])
+        other.execute("ROLLBACK")
+        con.execute("PRAGMA busy_timeout=15000")
+        scheduler.tick(now=0)                     # il giro periodico la scrive (con now=0 non c'è nessuna automazione da eseguire)
+        rows = self.calls(tenant_id=tid)
+        self.assertEqual(len(rows), written + 1)
+        self.assertEqual((rows[-1]["alias"], rows[-1]["units"], rows[-1]["cost_micro"], rows[-1]["outcome"]), ("voce", 2000, 2000000, "ok"))
+        self.assertEqual(gateway.month_cost_micro(con, tid), before + 2000000, "scritta una volta sola: la spesa non raddoppia")
+        self.assertEqual(gateway.flush_unwritten(con), 0)
+
     def test_tetto_in_token_e_tetto_in_euro(self):
         f = self.fake()
         self.add(alias="voce", provider="Voce cara", adapter="openai-voce", kind="voce", base_url=f.url + "/v1", model="tts-1@alloy", unit="caratteri", price="1")
@@ -712,6 +956,20 @@ class Media(Base):
         with self.assertRaises(llm.LLMError) as e:
             mediacalls.speak(con, ctx.tenant, ctx.user, text)
         self.assertIn("Tetto di consumo del mese raggiunto", str(e.exception))
+        # anche la trascrizione: prima con il tetto in token, poi con quello in euro, e il fornitore non riceve niente
+        self.add(alias="trascrizione", provider="Whisper caro", adapter="openai-trascrizione", kind="trascrizione", base_url=f.url + "/v1",
+                 model="whisper-1", unit="minuto", price="0,006")
+        asset = self.upload(token, "tetto.wav", wav(2.0))[1]
+        heard = len(f.calls("POST", "/v1/audio/transcriptions"))
+        with self.assertRaises(llm.LLMError) as e:
+            mediacalls.transcribe(con, ctx.tenant, ctx.user, asset["id"])
+        self.assertIn("Tetto di consumo del mese raggiunto", str(e.exception))
+        con.execute("UPDATE tenants SET monthly_token_cap=0 WHERE id=?", (tid,))
+        self.call("POST", "/api/admin/tenants/%d" % tid, {"monthly_euro_cap": "0,01"}, self.gestore)
+        with self.assertRaises(llm.LLMError) as e:
+            mediacalls.transcribe(con, ctx.tenant, ctx.user, asset["id"])
+        self.assertIn("Tetto di spesa del mese raggiunto", str(e.exception))
+        self.assertEqual(len(f.calls("POST", "/v1/audio/transcriptions")), heard, "oltre i tetti la trascrizione non parte")
 
     def test_avviso_all_80_per_cento_quando_un_lavoro_finisce(self):
         f = self.fake()

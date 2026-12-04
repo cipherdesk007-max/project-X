@@ -217,8 +217,12 @@ def euro_cap_micro(con, tenant_id):
 def month_cost_micro(con, tenant_id):
     """Spesa stimata del mese in corso (UTC) di un'azienda, in milionesimi di euro: testo e media, dal registro delle chiamate.
     Le chiamate senza prezzo non entrano (il loro costo non si conosce); quelle della Prova dei modelli sono della piattaforma."""
-    return con.execute("SELECT COALESCE(SUM(cost_micro),0) FROM model_calls WHERE tenant_id=? AND purpose='clienti' AND substr(created_at,1,7)=?",
-                       (tenant_id, db.now()[:7])).fetchone()[0]
+    month = db.now()[:7]
+    waiting = _unwritten_cost(con, tenant_id, month)  # anche le chiamate non ancora scritte, con il database occupato. Prima la memoria:
+    spent = con.execute(                              # una riga scritta tra le due letture conta due volte (per un attimo), mai zero
+        "SELECT COALESCE(SUM(cost_micro),0) FROM model_calls WHERE tenant_id=? AND purpose='clienti' AND substr(created_at,1,7)=?",
+        (tenant_id, month)).fetchone()[0]
+    return spent + waiting
 
 
 # ---------- prenotazioni di spesa delle richieste in corso ----------
@@ -331,8 +335,14 @@ def _dispatch(con, alias, chain, locked, prepare, call, caller=None):
     return None, row, s, failures, _final(alias, failures, first_problem, failure)
 
 
+_COLUMNS = ("tenant_id", "user_id", "purpose", "alias", "kind", "route_id", "provider", "adapter", "model", "outcome", "input_tokens",
+            "output_tokens", "unit", "units", "cost_micro", "fallback", "error", "created_at")
+_INSERT = "INSERT INTO model_calls(%s) VALUES(%s)" % (",".join(_COLUMNS), ",".join("?" * len(_COLUMNS)))
+
+
 def _record(con, caller, alias, kind, row, s, outcome, usage, failures, error="", quantity=None):
-    """Una riga in model_calls per ogni chiamata. Se il database è troppo carico per scriverla, la risposta vale lo stesso.
+    """Una riga in model_calls per ogni chiamata. Se il database è troppo carico per scriverla, la risposta vale lo stesso e la riga
+    aspetta in memoria (vedi _keep): la scrive la chiamata dopo o il giro periodico, e intanto conta nella spesa del mese.
     `quantity`: per i lavori media, quanto è stato prodotto nell'unità del fornitore (vedi cost_micro); None se non si conosce."""
     if con is None:
         return
@@ -344,15 +354,103 @@ def _record(con, caller, alias, kind, row, s, outcome, usage, failures, error=""
     else:
         units = tokens_in + tokens_out if unit == "token" else (1 if unit == "richiesta" and outcome == "ok" else 0)
         cost = cost_micro(row, tokens_in, tokens_out) if row and outcome == "ok" else None
+    line = dict(zip(_COLUMNS, (caller.tenant_id or PLATFORM, caller.user_id, caller.purpose, alias, kind, row["id"] if row else None,
+                               row["provider"] if row else "", row["adapter"] if row else "", (s or {}).get("model") or "", outcome,
+                               tokens_in, tokens_out, unit, units, cost, json.dumps(failures, ensure_ascii=False), str(error)[:300], db.now())))
     try:
-        con.execute("INSERT INTO model_calls(tenant_id,user_id,purpose,alias,kind,route_id,provider,adapter,model,outcome,input_tokens,output_tokens,"
-                    "unit,units,cost_micro,fallback,error,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (caller.tenant_id or PLATFORM, caller.user_id, caller.purpose, alias, kind, row["id"] if row else None,
-                     row["provider"] if row else "", row["adapter"] if row else "", (s or {}).get("model") or "", outcome, tokens_in, tokens_out,
-                     unit, units, cost, json.dumps(failures, ensure_ascii=False), str(error)[:300], db.now()))
+        con.execute(_INSERT, tuple(line[c] for c in _COLUMNS))
     except sqlite3.OperationalError as e:
+        if busy(e):
+            _keep(con, line)
         if config.get("SFB_QUIET") != "1":
-            sys.stderr.write("chiamata a un modello non scritta nel registro delle chiamate: %s\n" % e)
+            sys.stderr.write(("chiamata a un modello non ancora scritta nel registro delle chiamate (%s): la scrivo appena il database si libera\n"
+                              if busy(e) else "chiamata a un modello non scritta nel registro delle chiamate: %s\n") % e)
+        return
+    if _unwritten and not con.in_transaction:  # il database ha risposto: si scrivono anche le righe rimaste indietro (fuori da una
+        flush_unwritten(con)                   # transazione, che se tornasse indietro se le porterebbe via). Prima la riga nuova: con il
+                                               # database occupato si aspetta una volta sola, non due.
+
+
+def busy(e):
+    """Il database è rimasto occupato oltre l'attesa della connessione (15 secondi): un errore che passa, non un guasto."""
+    return isinstance(e, sqlite3.OperationalError) and ("locked" in str(e) or "busy" in str(e))
+
+
+# ---------- righe del registro rimaste indietro con il database occupato ----------
+# Sotto un carico oltre la capacità SQLite può restare occupato più dell'attesa di una connessione (15 secondi): la chiamata al fornitore
+# è già avvenuta, quindi la riga non si butta. Aspetta qui, per file del database (le prove ne usano più d'uno), e conta già nella spesa
+# del mese (month_cost_micro), così il tetto in euro resta giusto. Un server spento prima di riscriverle le perde: le righe che aspettano
+# sono poche e per poco (il giro periodico riprova ogni 20 secondi).
+
+_unwritten = {}                     # file del database -> [riga, ...] nell'ordine delle chiamate
+_unwritten_lock = threading.Lock()
+UNWRITTEN_MAX = 10000               # oltre, la riga più vecchia si perde, con una riga nel log
+
+
+def _db_file(con):
+    try:
+        return con.execute("PRAGMA database_list").fetchone()[2] or ""
+    except (sqlite3.Error, TypeError, IndexError):
+        return ""
+
+
+def _keep(con, line):
+    key = _db_file(con)
+    with _unwritten_lock:
+        waiting = _unwritten.setdefault(key, [])
+        waiting.append(line)
+        lost = None
+        if len(waiting) > UNWRITTEN_MAX:  # la più vecchia che nessuno sta scrivendo: una «presa» può finire nel database proprio ora
+            for i, w in enumerate(waiting):
+                if not w.get("_presa"):
+                    lost = waiting.pop(i)
+                    break
+    if lost and config.get("SFB_QUIET") != "1":
+        sys.stderr.write("troppe chiamate non scritte nel registro delle chiamate: persa quella delle %s\n" % lost["created_at"])
+
+
+def flush_unwritten(con):
+    """Scrive le righe rimaste indietro, nell'ordine in cui aspettano (ognuna con l'ora della sua chiamata). Ritorna quante ne ha
+    scritte; se il database è ancora occupato, le altre restano ad aspettare. Una riga esce dalla memoria solo dopo che il database l'ha
+    presa: durante il tentativo, che può aspettare fino a 15 secondi, conta ancora nella spesa del mese. Chi scrive la segna come presa,
+    così due giri insieme (una chiamata e il giro periodico) non la scrivono due volte."""
+    key = _db_file(con)
+    with _unwritten_lock:
+        mine = [w for w in _unwritten.get(key, ()) if not w.get("_presa")]
+        for w in mine:
+            w["_presa"] = True
+    done = 0
+    try:
+        for line in mine:
+            con.execute(_INSERT, tuple(line[c] for c in _COLUMNS))
+            with _unwritten_lock:
+                waiting = _unwritten.get(key, [])
+                for i, w in enumerate(waiting):
+                    if w is line:
+                        del waiting[i]
+                        break
+                if not waiting:
+                    _unwritten.pop(key, None)
+            done += 1
+    except sqlite3.OperationalError:
+        pass  # ancora occupato: le altre restano ad aspettare
+    finally:
+        taken = {id(w) for w in mine}
+        with _unwritten_lock:
+            for w in _unwritten.get(key, ()):
+                if id(w) in taken:
+                    w.pop("_presa", None)
+    return done
+
+
+def _unwritten_cost(con, tenant_id, month):
+    if not _unwritten:
+        return 0
+    key = _db_file(con)
+    with _unwritten_lock:
+        waiting = list(_unwritten.get(key, ()))
+    return sum(w["cost_micro"] or 0 for w in waiting
+               if w["tenant_id"] == tenant_id and w["purpose"] == "clienti" and w["created_at"][:7] == month)
 
 
 PER = {"caratteri": 1000, "secondo": 1, "minuto": 1, "immagine": 1}  # il prezzo dei caratteri è per 1.000; gli altri per unità

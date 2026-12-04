@@ -1490,7 +1490,7 @@
         send(route);
       } },
         builtin ? el("p", { class: "empty", text: "Indirizzo, nome del modello e chiave di questo fornitore si cambiano nelle Impostazioni della piattaforma, gruppo «Modelli»." }) : [
-          field("Alias: il nome che chiama l'applicazione (claude, kimi, chatgpt, oppure uno tuo come chat-standard)", "mdAlias", { value: r0.alias || "", required: true, maxlength: "40" }),
+          field("Alias: claude, kimi o chatgpt per la chat e gli agenti; voce, trascrizione, immagini o video per i media. Un alias nuovo, come chat-standard, per ora lo usa solo la Prova dei modelli", "mdAlias", { value: r0.alias || "", required: true, maxlength: "40" }),
           el("div", { class: "field" }, el("label", { for: "mdAdapter", text: "Tipo di API" }),
             el("select", { id: "mdAdapter" }, m.adapters.map(function (a) { return el("option", { value: a.id, selected: (r0.adapter || "openai") === a.id, text: a.label }); })))],
         field("Nome del fornitore (lo vedi tu, nel registro)", "mdProvider", { value: r0.provider || "", required: true, maxlength: "60" }),
@@ -1662,7 +1662,7 @@
           g === "Social" ? el("p", { class: "empty", text: "Nell'applicazione Meta aggiungi l'accesso con Facebook e registra come indirizzo di ritorno " + out.meta_redirect_uri + ". Permessi usati: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish. Finché Meta non li ha approvati, possono collegarsi solo le persone che hanno un ruolo nell'applicazione." }) : null,
           g === "Pagamenti" ? el("p", { class: "empty", text: "In Stripe crea un webhook verso " + out.webhook_url + " con gli eventi checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated e customer.subscription.deleted, e copia qui il suo segreto. Per la disdetta e il cambio carta attiva in Stripe il portale clienti. I prezzi sono abbonamenti mensili creati in Stripe, uno per pacchetto." }) : null,
           err, ok,
-          el("div", { class: "acts" }, el("button", { class: "btn small primary", type: "submit", text: "Salva " + g.toLowerCase() }),
+          el("div", { class: "acts" }, el("button", { class: "btn small primary", type: "submit", text: "Salva" }),
             g === "Posta" ? el("button", { class: "btn small", type: "button", text: "Manda un'email di prova", onclick: function () {
               err.textContent = ""; ok.textContent = tx("Invio...");
               api("POST", "/admin/settings/test-email", {}).then(function (r) { ok.textContent = tx("Email di prova mandata a " + r.to + "."); })

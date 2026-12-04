@@ -11,9 +11,11 @@ import unittest
 from base import ATTESA_SPEGNIMENTO, ROOT
 
 try:
-    import cryptography  # noqa: F401
+    from cryptography.fernet import Fernet  # noqa: F401  (non basta «import cryptography»: rotto, si importa e poi Fernet si ferma)
     CRYPTO = True
-except Exception:
+except (KeyboardInterrupt, SystemExit):
+    raise
+except BaseException:  # un cryptography rotto alza PanicException, che non è un'Exception
     CRYPTO = False
 
 

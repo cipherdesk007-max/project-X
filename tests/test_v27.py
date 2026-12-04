@@ -664,7 +664,9 @@ class ChiaviMaiInChiaro(unittest.TestCase):
     def test_nessuna_chiave_in_chiaro(self):
         try:
             from cryptography.fernet import Fernet
-        except ImportError:
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException:  # assente o rotto (PanicException non è un'Exception)
             self.skipTest("serve il pacchetto cryptography")
         import secrets as _secrets
         from test_v26 import clip

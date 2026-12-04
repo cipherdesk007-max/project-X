@@ -705,7 +705,6 @@
 "Pacchetto Business: euro al mese": "Business plan: euros per month",
 "Pacchetto Completo: euro al mese": "Complete plan: euros per month",
 "Pacchetto Start: euro al mese (0 = non impostato)": "Start plan: euros per month (0 = not set)",
-"Pacchetto non firmato: il gestore deve eseguire «manage.py firma-pacchetti».": "Unsigned package: the platform operator must run «manage.py firma-pacchetti».",
 "Pacchetto sconosciuto.": "Unknown plan.",
 "Paga con carta": "Pay with card",
 "Pagamenti": "Payments",
@@ -1524,7 +1523,6 @@
 "Togli": "Remove",
 "Togliere questo fornitore dal registro?": "Remove this provider from the registry?",
 "Alias": "Alias",
-"Alias: il nome che chiama l'applicazione (claude, kimi, chatgpt, oppure uno tuo come chat-standard)": "Alias: the name the application calls (claude, kimi, chatgpt, or one of your own such as chat-standard)",
 "Nome del fornitore (lo vedi tu, nel registro)": "Provider name (only you see it, in the registry)",
 "Indirizzo: https://... (http:// solo per un servizio nella rete interna, come Ollama)": "Address: https://... (http:// only for a service in the internal network, such as Ollama)",
 "Nome del modello presso il fornitore": "Model name at the provider",
@@ -1618,7 +1616,11 @@
 "La chiave privata che firma i pacchetti non è su questo server e la chiave pubblica c'è già: il server non se ne crea una nuova, perché i launcher già collegati rifiuterebbero ogni pacchetto firmato con un'altra. Firma dal computer che tiene la chiave, con la stessa versione del codice: «python3 manage.py firma-pacchetti --chiave /percorso/firma_privata.pem», poi copia sul server data/firma_pubblica.json e data/firme_pacchetti.json.": "The private key that signs the packages is not on this server and the public key already exists: the server does not create a new one, because the launchers already connected would reject every package signed with a different key. Sign from the computer that holds the key, with the same version of the code: «python3 manage.py firma-pacchetti --chiave /path/firma_privata.pem», then copy data/firma_pubblica.json and data/firme_pacchetti.json to the server.",
 "Questa chiave privata non è quella dei pacchetti firmati finora (la chiave pubblica in data/firma_pubblica.json è un'altra): i launcher già collegati rifiuterebbero ogni pacchetto. Firma con la chiave di sempre.": "This private key is not the one used for the packages signed so far (the public key in data/firma_pubblica.json is a different one): the launchers already connected would reject every package. Sign with the usual key.",
 "Indirizzo del servizio non valido: un valore del collegamento contiene spazi o caratteri non ammessi.": "Invalid service address: a value of the connection contains spaces or characters that are not allowed.",
-"Altre richieste dell'azienda sono ancora in corso e, contando quello che stanno spendendo, il tetto del mese (token, spesa o crediti) è raggiunto: riprova quando sono finite.": "Other requests from the company are still in progress and, counting what they are spending, the monthly cap (tokens, spending or credits) has been reached: try again when they have finished."
+"Altre richieste dell'azienda sono ancora in corso e, contando quello che stanno spendendo, il tetto del mese (token, spesa o crediti) è raggiunto: riprova quando sono finite.": "Other requests from the company are still in progress and, counting what they are spending, the monthly cap (tokens, spending or credits) has been reached: try again when they have finished.",
+"Alias: claude, kimi o chatgpt per la chat e gli agenti; voce, trascrizione, immagini o video per i media. Un alias nuovo, come chat-standard, per ora lo usa solo la Prova dei modelli": "Alias: claude, kimi or chatgpt for the chat and the agents; voce, trascrizione, immagini or video for media. A new alias, such as chat-standard, is used only by the Model test for now",
+"Pacchetto non firmato: il gestore lo firma dal computer che tiene la chiave («python3 manage.py firma-pacchetti --chiave …»: lo spiega «controlla-produzione»).": "Unsigned package: the platform operator signs it from the computer that holds the key («python3 manage.py firma-pacchetti --chiave …»: «controlla-produzione» explains how).",
+"Il risultato era arrivato subito dal fornitore, ma il server si è fermato mentre lo salvava e non si può chiedere di nuovo: se il file è entrato, lo trovi nell'Archivio Media. Se serve ancora, chiedi di nuovo il lavoro.": "The result came back from the provider straight away, but the server stopped while saving it and it cannot be requested again: if the file got in, you will find it in the Media Archive. If you still need it, ask again.",
+"Sei in prova gratuita: gli agenti sul tuo computer si attivano dopo il primo pagamento (scheda Abbonamento). Intanto lavorano sui nostri server.": "You are on a free trial: the agents on your computer are activated after the first payment (Subscription tab). Meanwhile they work on our servers."
 },
 "patterns": [
 [
@@ -2752,10 +2754,6 @@
 [
 "Ora ({0})",
 "Time ({0:t})"
-],
-[
-"Salva {0}",
-"Save {0:t}"
 ],
 [
 "Da %s.",

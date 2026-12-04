@@ -5,7 +5,7 @@ Per i dettagli di ogni funzione c'è `LEGGIMI.md`. Per provarlo sul tuo computer
 
 ## 1. Cosa serve
 
-- Un server Linux (VPS) raggiungibile da Internet, con **Ubuntu 22.04, 24.04 o 26.04** oppure **Debian 12 o 13**: sono i cinque sistemi su cui l'installazione viene provata da zero ogni volta che cambia e una volta alla settimana. Bastano 2 GB di memoria per cominciare; lo script alla fine dice quante persone regge.
+- Un server Linux (VPS) raggiungibile da Internet, con **Ubuntu 22.04, 24.04 o 26.04** oppure **Debian 12 o 13**: sono i cinque sistemi su cui l'installazione viene provata da zero ogni volta che cambia e una volta alla settimana, nel giro di GitHub «Installazione» (le modifiche di questo ramo ci passeranno al primo push). Bastano 2 GB di memoria per cominciare; lo script alla fine dice quante persone regge.
 - Un nome (`app.tuodominio.it`) che punta all'indirizzo del server: nel pannello di chi ti ha venduto il dominio crea un record **A** con l'indirizzo IP della VPS. Se non l'hai ancora fatto l'installazione va avanti lo stesso e te lo ricorda: l'HTTPS parte da solo appena il nome risponde (non provato con servizi veri: nelle prove il certificato è finto).
 - Le porte 80 e 443 aperte verso il server (se il fornitore della VPS ha un suo firewall nel pannello, aprile lì).
 - Almeno una chiave di un modello (Claude, Kimi o ChatGPT), oppure Ollama sul server.
@@ -132,7 +132,7 @@ Gli agenti non chiamano mai un fornitore preciso: chiamano un **alias**, cioè i
 
 Per aggiungere un fornitore, nel riquadro **Aggiungi un fornitore**:
 
-1. **Alias**: `claude` (o `kimi`, `chatgpt`) per dare a quel modello un fornitore in più, per esempio di riserva; oppure un nome nuovo, come `chat-standard`, per un ruolo nuovo. All'alias `locale` non si aggiungono fornitori: è il modello sul computer dell'azienda o accanto al server, e non entra nel tetto di consumo.
+1. **Alias**: `claude` (o `kimi`, `chatgpt`) per dare a quel modello un fornitore in più, per esempio di riserva; un nome nuovo, come `chat-standard`, per ora lo usa solo la Prova dei modelli: la chat e gli agenti chiamano solo `claude`, `kimi`, `chatgpt`, `locale` e, per i media, `voce`, `trascrizione`, `immagini`, `video`. All'alias `locale` non si aggiungono fornitori: è il modello sul computer dell'azienda o accanto al server, e non entra nel tetto di consumo.
 2. **Tipo di API**: «Messages di Anthropic» per i servizi di Anthropic; «Chat Completions» per Kimi, ChatGPT, Ollama e i servizi compatibili. Per voce, trascrizione, immagini e video ci sono i tipi del paragrafo «Voce, trascrizione, immagini e video», qui sotto.
 3. **Nome del fornitore**: un nome che vedi solo tu, per riconoscerlo nel registro.
 4. **Tipo**: «Testo», oppure «Testo e immagini (visione)» se il modello legge anche le immagini. Per voce, trascrizione, immagini e video, vedi il paragrafo qui sotto.
@@ -178,7 +178,7 @@ Finché un alias non ha un fornitore, il registro lo mostra vuoto, con un avviso
 
 Nella scheda di ogni azienda, accanto al **Tetto mensile di token**, c'è il **Tetto mensile di spesa in euro**. È spento finché lo lasci vuoto. Se scrivi un importo (per esempio `50` oppure `12,50`) e premi **Salva tetto in euro**, il server somma il costo stimato di tutte le chiamate del mese di quell'azienda, testo, voce, trascrizioni, immagini e video, e quando arriva al tetto gli agenti si fermano fino al mese successivo (il modello «Locale» resta disponibile, perché non costa). All'80% l'azienda trova un avviso nelle Novità. Sotto il campo vedi la spesa stimata del mese.
 
-Il costo stimato viene dai prezzi del Registro dei modelli: per questo, con il tetto acceso, un fornitore **senza prezzo** non serve quell'azienda (la sua spesa non si potrebbe contare). Prima di accendere il tetto scrivi i prezzi di tutti i fornitori che quell'azienda usa, anche dei quattro di sempre: il pannello elenca, sopra le schede delle aziende, i fornitori senza prezzo. Il tetto in euro conta i costi a lavoro finito: due o tre immagini o clip partite insieme possono superarlo di poco.
+Il costo stimato viene dai prezzi del Registro dei modelli: per questo, con il tetto acceso, un fornitore **senza prezzo** non serve quell'azienda (la sua spesa non si potrebbe contare). Prima di accendere il tetto scrivi i prezzi di tutti i fornitori che quell'azienda usa, anche dei quattro di sempre: il pannello elenca, sopra le schede delle aziende, i fornitori senza prezzo. Il tetto in euro conta i costi a lavoro finito: ogni chiamata si controlla prima di partire e si conta quando finisce, quindi il tetto si può superare dell'ultima chiamata (anche una voce, una trascrizione o una chat), e di qualche immagine o clip se ne partono più insieme.
 
 ### Facebook e Instagram
 

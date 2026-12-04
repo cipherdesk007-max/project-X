@@ -343,7 +343,8 @@ def package_signed(name):
     PRIMA che il cliente scelga. Quali lavori arrivano a un computer lo decide comunque il server."""
     sig = signed(name)
     if not sig:
-        raise ApiError(503, "Pacchetto non firmato: il gestore deve eseguire «manage.py firma-pacchetti».")
+        raise ApiError(503, "Pacchetto non firmato: il gestore lo firma dal computer che tiene la chiave "
+                            "(«python3 manage.py firma-pacchetti --chiave …»: lo spiega «controlla-produzione»).")
     body, raw = bundle(name)
     return dict(body, sha256=sig["sha256"], signature=sig["signature"])
 

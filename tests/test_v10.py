@@ -104,11 +104,13 @@ class Installazione(unittest.TestCase):
             text = (dst / ".env").read_text(encoding="utf-8")
             self.assertIn("SFB_PORT=8899", text)
             self.assertEqual(os.stat(dst / ".env").st_mode & 0o077, 0, "il file con le chiavi lo legge solo il proprietario")
-            try:
-                import cryptography  # noqa: F401
+            # La chiave la scrive il python3 che usa lo script, che può non essere quello delle prove: si chiede a lui se la cifratura funziona.
+            crypto = subprocess.run(["python3", "-c", "from cryptography.fernet import Fernet; Fernet.generate_key()"], cwd=dst, env=env,
+                                    capture_output=True, timeout=60).returncode == 0
+            if crypto:
                 self.assertRegex(text, r"(?m)^SFB_SECRET_KEY=.{40,}$")
-            except ImportError:
-                pass
+            else:  # senza cifratura la chiave resta vuota e lo script lo dice
+                self.assertRegex(text, r"(?m)^SFB_SECRET_KEY=$")
             con = sqlite3.connect(str(dst / "data" / "salesforb.db"))
             self.assertEqual([r[0] for r in con.execute("SELECT email FROM users WHERE role='superadmin'")], ["capo@esempio.it"])
             self.assertTrue((dst / "data" / "firma_pubblica.json").is_file())
@@ -116,6 +118,7 @@ class Installazione(unittest.TestCase):
             again = run("--email", "altro@esempio.it", "--porta", "7777")
             self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
             self.assertIn("non lo tocco", again.stdout)
+            self.assertIn("SFB_PORT=8899: resta quella, non 7777", again.stdout, "la porta del .env vale anche per Caddy, e lo script lo dice")
             self.assertEqual((dst / ".env").read_text(encoding="utf-8"), text, "rilanciarlo non cambia le impostazioni")
             self.assertEqual([r[0] for r in con.execute("SELECT email FROM users WHERE role='superadmin'")], ["capo@esempio.it"], "né il gestore")
             con.close()

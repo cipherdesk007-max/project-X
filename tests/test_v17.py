@@ -167,7 +167,9 @@ class DuePassaggi(Base):
     def test_la_chiave_e_cifrata_e_non_esce_mai(self):
         try:
             from cryptography.fernet import Fernet
-        except Exception:
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException:  # assente o rotto (PanicException non è un'Exception)
             self.skipTest("senza il modulo cryptography la chiave resta in chiaro, come le altre credenziali")
         os.environ["SFB_SECRET_KEY"] = Fernet.generate_key().decode()
         self.addCleanup(lambda: os.environ.__setitem__("SFB_SECRET_KEY", ""))

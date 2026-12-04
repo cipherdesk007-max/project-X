@@ -14,8 +14,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (agents, audit, auth, billing, catalog, config, connectors, console, credits, db, fake_llm, google, i18n, legal, llm, local, media, mediacalls, memory, news,
-               office, ops, pricing, registration, registry, scheduler, settings, site, social, team, twofactor)
+from . import (agents, audit, auth, billing, catalog, config, connectors, console, credits, db, fake_llm, gateway, google, i18n, legal, llm, local, media,
+               mediacalls, memory, news, office, ops, pricing, registration, registry, scheduler, settings, site, social, team, twofactor)
 from .errors import ApiError
 
 MAX_BODY = 1000000
@@ -732,6 +732,7 @@ def r_admin_tenants(q):
     for row in rows:  # crediti disponibili di ogni azienda, per le schede del gestore
         row["credits"] = credits.balance(q.con, row)["available"] if credits.enabled() else None
         row["monthly_euro_cap"] = registry.money(row["monthly_euro_cap_micro"]) if row["monthly_euro_cap_micro"] else ""  # in euro, vuoto = spento
+        row["euro_month_micro"] += gateway._unwritten_cost(q.con, row["id"], db.now()[:7])  # anche le chiamate che aspettano il database
         row["euro_month"] = registry.money(row["euro_month_micro"]) or "0"
     # con il tetto in euro acceso, chi non ha prezzo non serve l'azienda (tranne «Locale», che non costa): il pannello lo dice accanto al tetto
     unpriced = ["%s: %s" % (r["alias"], r["provider"]) for r in registry.all_rows(q.con)

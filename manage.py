@@ -142,7 +142,7 @@ def cmd_cancella(args):
         if left:
             print("ATTENZIONE: è rimasto qualcosa: %s" % left)
             return 1
-        print("Nel database e tra i file non è rimasto niente. Le copie di sicurezza delle ultime notti la contengono ancora: spariscono da sole entro 14 giorni.")
+        print("Nel database e tra i file non è rimasto niente. Le copie di sicurezza delle ultime notti la contengono ancora: spariscono da sole entro 16 giorni.")
         return 0
 
 

@@ -17,12 +17,34 @@ ERRORS = {"ApiError", "ConnectorError", "JobError", "UploadError", "LLMError", "
 CATALOG_KEYS = {"name", "does", "acts", "ext", "run", "station", "tries", "for", "description", "tagline", "label", "note", "short"}
 
 
-def _const(node):
-    """Il testo di un'espressione, se è scritto lì: "…" oppure "…" % qualcosa. Ritorna (testo, ha_pezzi_variabili)."""
+CONSTANTS = {}  # modulo del server -> {NOME: testo}: i testi scritti una volta in cima al modulo (LOST_RESULT = "…") e usati negli errori
+
+
+def _constants():
+    """Le costanti di testo dei moduli del server, per riconoscere un errore scritto come LLMError(LOST_RESULT) o ApiError(402, agents.BUSY)."""
+    if not CONSTANTS:
+        for f in sorted((ROOT / "server").glob("*.py")):
+            mine = CONSTANTS.setdefault(f.stem, {})
+            for node in ast.parse(f.read_text(encoding="utf-8")).body:
+                if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+                    for t in node.targets:
+                        if isinstance(t, ast.Name) and t.id.isupper():
+                            mine[t.id] = node.value.value
+    return CONSTANTS
+
+
+def _const(node, module=""):
+    """Il testo di un'espressione, se è scritto lì: "…" oppure "…" % qualcosa, o una costante del modulo (NOME, oppure modulo.NOME).
+    Ritorna (testo, ha_pezzi_variabili)."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value, False
+    if isinstance(node, ast.Name) and node.id.isupper() and node.id in _constants().get(module, {}):
+        return CONSTANTS[module][node.id], False
+    if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.attr.isupper()
+            and node.attr in _constants().get(node.value.id, {})):
+        return CONSTANTS[node.value.id][node.attr], False
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
-        left = _const(node.left)
+        left = _const(node.left, module)
         return (left[0], True) if left else None
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):  # "…" + qualcosa: non si può sapere com'è fatto il resto
         return None
@@ -48,9 +70,20 @@ def server_messages():
                 args = node.args[3:5]
             for a in args:
                 for piece in ([a.body, a.orelse] if isinstance(a, ast.IfExp) else [a]):
-                    got = _const(piece)
+                    got = _const(piece, f.stem)
                     if got and re.search(r"[a-zàèéìòù]{3}", got[0]):
                         out[got[0]] = out.get(got[0], False) or got[1] or "%" in got[0]
+        # Le funzioni che dicono perché qualcosa non si può fare (…_block, …_problem, locked, _blocked) ritornano il messaggio, che poi
+        # diventa un errore altrove: si leggono anche i testi dei loro return.
+        for fn in ast.walk(tree):
+            if not (isinstance(fn, ast.FunctionDef) and (fn.name.endswith(("_block", "_problem", "_blocked")) or fn.name == "locked")):
+                continue
+            for node in ast.walk(fn):
+                if isinstance(node, ast.Return) and node.value is not None:
+                    for piece in ([node.value.body, node.value.orelse] if isinstance(node.value, ast.IfExp) else [node.value]):
+                        got = _const(piece, f.stem)
+                        if got and re.search(r"[a-zàèéìòù]{3}", got[0]):
+                            out[got[0]] = out.get(got[0], False) or got[1] or "%" in got[0]
     return out
 
 

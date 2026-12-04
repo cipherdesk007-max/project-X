@@ -15,7 +15,7 @@ import time
 import traceback
 from datetime import timedelta
 
-from . import agents, audit, catalog, clock, config, db, news, team
+from . import agents, audit, catalog, clock, config, db, gateway, news, team
 from .errors import ApiError
 
 MIN_EVERY = 15
@@ -217,6 +217,7 @@ def tick(now=None, _between=None):
     done = 0
     con = db.connect()
     try:
+        gateway.flush_unwritten(con)  # le righe del registro delle chiamate rimaste indietro con il database occupato
         due = db.rows(con.execute(
             "SELECT a.* FROM automations a JOIN tenants t ON t.id=a.tenant_id "
             "WHERE a.active=1 AND a.next_run_at<=? AND t.active=1 AND t.stopped=0 ORDER BY a.next_run_at LIMIT 20", (int(now),)))

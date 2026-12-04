@@ -92,6 +92,13 @@ else
   echo "Il file .env c'è già: non lo tocco."
 fi
 chmod 600 .env
+# La porta su cui ascolterà il server è quella scritta nel .env (8787 se non c'è): la usa anche Caddy, così rilanciare lo script, con
+# o senza --porta, non li fa mai puntare a due porte diverse.
+# Letta come la legge il server (prima riga che vale, virgolette tolte, 8787 se manca o non è un numero), anche da un .env scritto a mano.
+PORTA_SERVER=$(env -u SFB_PORT python3 -c 'from server import config; config.load_env(); print(config.get_int("SFB_PORT", 8787))' 2>/dev/null || echo 8787)
+if [ -n "$PORTA" ] && [ "$PORTA" != "$PORTA_SERVER" ]; then
+  echo "ATTENZIONE: il file .env c'era già e dice SFB_PORT=$PORTA_SERVER: resta quella, non $PORTA."
+fi
 
 passo "3/7 Database e utente gestore"
 if [ -n "${ALVEA_PASSWORD:-}" ]; then
@@ -126,7 +133,7 @@ if [ "$PROVA" = 0 ]; then
   systemctl enable alvea >/dev/null 2>&1
   systemctl restart alvea
   systemctl enable --now alvea-backup.timer >/dev/null 2>&1
-  echo "Alvea parte da solo a ogni accensione. Ogni notte una copia di database e file va in /var/backups/alvea (restano le ultime 14)."
+  echo "Alvea parte da solo a ogni accensione. Ogni notte una copia di database e file va in /var/backups/alvea (ognuna resta circa 15 giorni)."
 
   passo "6/7 HTTPS"
   if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
@@ -135,7 +142,7 @@ if [ "$PROVA" = 0 ]; then
   if command -v caddy >/dev/null; then
     [ ! -f /etc/caddy/Caddyfile ] || grep -q "$DOMINIO" /etc/caddy/Caddyfile || cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.prima-di-alvea"
     mkdir -p /etc/caddy
-    sed "s|app.tuodominio.it|$DOMINIO|" deploy/Caddyfile > /etc/caddy/Caddyfile
+    sed -e "s|app.tuodominio.it|$DOMINIO|" -e "s|127.0.0.1:8787|127.0.0.1:$PORTA_SERVER|" deploy/Caddyfile > /etc/caddy/Caddyfile
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || echo "ATTENZIONE: Caddy non accetta la configurazione in /etc/caddy/Caddyfile: controlla il nome del dominio."
     systemctl enable caddy >/dev/null 2>&1 || true
     systemctl reload caddy 2>/dev/null || systemctl restart caddy
@@ -146,7 +153,7 @@ if [ "$PROVA" = 0 ]; then
       echo "ATTENZIONE: il nome $DOMINIO non punta ancora a nessun indirizzo. Crea nel DNS un record A verso l'indirizzo di questo server: Caddy riprova da solo e l'HTTPS parte appena il nome risponde."
     fi
   else
-    echo "Caddy non c'è: configura tu l'HTTPS davanti alla porta ${PORTA:-8787}, oppure installa Caddy (caddyserver.com/docs/install) e rilancia questo script."
+    echo "Caddy non c'è: configura tu l'HTTPS davanti alla porta $PORTA_SERVER, oppure installa Caddy (caddyserver.com/docs/install) e rilancia questo script."
   fi
 else
   passo "5/7 e 6/7 saltati (--prova): niente avvio automatico né HTTPS"
