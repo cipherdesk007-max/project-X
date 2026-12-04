@@ -1,8 +1,8 @@
-# Alvea — server, schermata e launcher (versione 5)
+# Alvea — server, schermata e launcher (versione 31)
 
-> Per installarlo su un server e collegarlo al sito segui **`GUIDA.md`**: dieci passi, con il controllo finale `python3 manage.py controlla-produzione`. Questo file descrive ogni funzione nel dettaglio.
+> Per installarlo su un server e collegarlo al sito segui **`GUIDA.md`**: undici passi, con il controllo finale `python3 manage.py controlla-produzione`. Questo file descrive ogni funzione nel dettaglio.
 
-Piattaforma di agenti AI per aziende, venduta a pacchetti. Questo archivio contiene tutto il server e la schermata collegata. Gira con il solo Python: non c'è niente da installare.
+Piattaforma di agenti AI per aziende, venduta a pacchetti. Questo archivio contiene tutto il server e la schermata collegata. Gira con il solo Python: per provarlo non c'è niente da installare (sul server serve anche il modulo `cryptography`, per cifrare chiavi e password).
 
 ## Avvio
 
@@ -49,12 +49,12 @@ Provato con un Meta finto in locale (`tests/test_v24.py`, 18 prove; 25 difetti i
 
 L'italiano resta la lingua di partenza. L'inglese è un dizionario (`i18n/en.json`: circa 1.400 voci e 250 modelli di frase) applicato ai testi nostri un attimo prima che escano: dal server (pagine del sito, risposte, errori, email) e nel browser (le scritte dell'interfaccia).
 
-- **Sito**: `/en`, `/en/privacy`, `/en/terms`, `/en/cookies`, con il pulsante IT/EN in alto e i collegamenti `hreflang` per i motori di ricerca. Le pagine legali in inglese dicono in testa che fa fede il testo italiano.
+- **Sito**: `/en`, `/en/privacy`, `/en/terms`, `/en/cookies`, con il pulsante IT/EN in alto e i collegamenti `hreflang` per i motori di ricerca. Le pagine legali in inglese dicono in fondo che fa fede il testo italiano.
 - **Applicazione**: pulsante EN/IT nella schermata di accesso e nella barra in alto. La scelta resta nel browser e viene mandata al server con ogni richiesta (`X-Lang`).
 - **Email e agenti**: l'ultima lingua usata resta scritta sull'utente (`users.lang`). In quella partono conferma dell'indirizzo, nuova password, avvisi di scadenza e di pagamento (a ogni amministratore nella sua), e gli agenti rispondono in quella lingua.
 - **I dati delle persone non si traducono mai.** Nomi, titoli, note, messaggi, risposte degli agenti e i pezzi dentro una frase (l'oggetto di un'email da approvare) escono identici, anche quando per caso sono uguali a una voce del dizionario. Durante il lavoro questo era sbagliato in 18 punti (un cliente chiamato «Pronto» diventava «Ready»): ora c'è una prova che riempie un'azienda di parole del dizionario e confronta le risposte nelle due lingue.
 - **Nessuna decisione dipende più dal testo di un messaggio**: il pulsante «Rimanda il collegamento» si accende da un segnale del server (`unverified`), non dalla frase italiana.
-- **`python3 strumenti/traduzioni.py en`** rilegge codice, catalogo, sito e interfaccia e dice che cosa non ha ancora traduzione (deve dire 0 ovunque). Per aggiungere una lingua: un file `i18n/xx.json`, la sigla in `server/i18n.py` e gli indirizzi del sito in `server/site.py`.
+- **`python3 strumenti/traduzioni.py en`** rilegge codice, catalogo, sito e interfaccia e dice che cosa non ha ancora traduzione (deve dire 0 ovunque). Per aggiungere una lingua: un file `i18n/xx.json`, la sigla in `server/i18n.py` e gli indirizzi del sito in `server/site.py` (servono anche `web/app.js` e `web/sito.js`, che oggi conoscono solo italiano e inglese).
 - Il gruppo «Ricerca» delle impostazioni ora si chiama «Ricerca web» (per non confondersi con l'Agente Ricerca). L'avviso di un lavoro automatico ora ha per titolo «Lavoro automatico «nome»: fatto».
 
 Non tradotti, di proposito: i comandi di `manage.py`, il registro del server, il launcher, le istruzioni interne date ai modelli (resta l'italiano, con in più la riga «rispondi in inglese») e le risposte del modello finto della demo.
@@ -82,7 +82,7 @@ Che cosa ha ceduto, e ora non più:
 
 ## Novità della versione 28: quello che si configura dopo, provato
 
-- **Prova nuova** `strumenti/prova_configurazione.py` (gira anche nelle prove di ogni modifica): installa un server da zero in una cartella a parte, lo avvia **senza nessuna chiave** e scrive ogni impostazione **dal pannello, a server acceso**. Per ogni gruppo controlla com'è prima (un messaggio chiaro) e dopo (la funzione lavora con il valore del pannello), poi riavvia e ricontrolla. 93 controlli; tutti i campi del pannello sono scritti almeno una volta, e se ne aggiungi uno senza provarlo la prova fallisce. I servizi esterni sono finti e locali: la posta però passa dalla cifratura vera (STARTTLS, e porta 465 dove si può aprire).
+- **Prova nuova** `strumenti/prova_configurazione.py` (gira anche nelle prove di ogni modifica): installa un server da zero in una cartella a parte, lo avvia **senza nessuna chiave** e scrive ogni impostazione **dal pannello, a server acceso**. Per ogni gruppo controlla com'è prima (un messaggio chiaro) e dopo (la funzione lavora con il valore del pannello), poi riavvia e ricontrolla. 93 controlli (dalla versione 31 la prova ne ha 6 in più, per Facebook e Instagram); tutti i campi del pannello sono scritti almeno una volta, e se ne aggiungi uno senza provarlo la prova fallisce. I servizi esterni sono finti e locali: la posta però passa dalla cifratura vera (STARTTLS, e porta 465 dove si può aprire).
 - **Console del gestore**: «Prova dei modelli» ora fa fare a ogni modello anche il giro con uno strumento e una seconda battuta; «Prova dei servizi» (nuova) controlla posta, ricerca, Stripe con i suoi prezzi, e Google.
 - **Kimi**: dal pannello si sceglie quanto ragiona (`low`, `high`, `max`) e l'attesa massima per una risposta di qualunque modello (da 10 a 900 secondi). Un modello che non risponde in tempo ora lo dice con parole chiare.
 - I messaggi che dicevano «nel file .env» a chi usa gli agenti ora dicono in quale gruppo del pannello si scrive.
@@ -109,13 +109,13 @@ Che cosa ha ceduto, e ora non più:
 - Alla registrazione si sceglie «Di cosa ti occupi»: si accendono gli agenti consigliati (solo quelli che il pacchetto permette) e restano modificabili. L'elenco cambia tra «Per la mia azienda» e «Solo per me».
 - Gli agenti ricevono il contesto nelle loro istruzioni («Chi stai aiutando: …»): il testo viene dal catalogo, non da quello che scrive l'utente. Dove serve mette anche i paletti (per esempio niente consigli medici).
 - Dal pannello, scheda Agenti → «Tipo di attività»: si cambia quando si vuole e, se lo si chiede, si accendono i consigliati (`POST /api/tenant/activity`, solo amministratori).
-- I Primi passi mostrano le richieste d'esempio del proprio mestiere. Il sito ha la sezione «Per il tuo mestiere», costruita dal catalogo.
+- I Primi passi mostrano le richieste d'esempio del proprio mestiere (dalla versione 26 stanno in «Consigli», che si apre dalla voce «Scrivi il primo messaggio»). Il sito ha la sezione «Per il tuo mestiere», costruita dal catalogo.
 - Per aggiungere o cambiare un tipo di attività basta modificare `catalog.json`: all'avvio il server controlla che sia scritto bene.
 
 ## Novità della versione 24: anche per chi è da solo, e primi passi per chi arriva
 
 - **Registrazione «Solo per me»**: chi non è un'azienda non deve più inventarne una. Lo spazio prende il suo nome (`tenants.kind = 'persona'`), e intestazione e Ufficio mostrano lui, non un nome d'azienda.
-- **Primi passi** sulla prima schermata (vista compatta e Ufficio) per chi amministra: cosa fare adesso e cosa è già stato fatto davvero (modello pronto, primo messaggio, agenti, un collegamento, due passaggi, abbonamento se in prova), ogni voce porta alla scheda giusta, più tre richieste d'esempio da toccare. Si chiude e resta chiuso. I dati arrivano da `/api/summary` (`first_steps`).
+- **Primi passi** sulla prima schermata (vista compatta e Ufficio) per chi amministra: cosa fare adesso e cosa è già stato fatto davvero (modello pronto, primo messaggio, agenti, un collegamento, due passaggi, abbonamento se in prova), ogni voce porta alla scheda giusta, più tre richieste d'esempio da toccare (dalla versione 26 non più: le apre la voce «Scrivi il primo messaggio»). Si chiude e resta chiuso. I dati arrivano da `/api/summary` (`first_steps`).
 - **Applicazione sulla schermata del telefono**: `manifest.webmanifest` e icone; da iPhone e Android «Aggiungi a Home» mette Alvea a schermo intero con la sua icona.
 
 ## Novità della versione 23: accesso in due passaggi
@@ -128,7 +128,7 @@ Che cosa ha ceduto, e ora non più:
 
 ## Novità della versione 22: il sistema attaccato come farebbe un intruso
 
-- **Giro d'attacco** in `tests/test_v16.py`: le 73 rotte chiamate senza accesso, da operatore e da amministratore; la tabella di chi può fare cosa fissata nelle prove; ogni rotta che prende un numero provata con i dati di un'altra azienda; salita di grado; sessioni; forza bruta; intestazioni; richieste scritte male; richieste verso la rete interna. Permessi e separazione tra aziende hanno retto; quello che non reggeva è corretto qui sotto.
+- **Giro d'attacco** in `tests/test_v16.py`: le 73 rotte (oggi 83: il giro le chiama tutte) chiamate senza accesso, da operatore e da amministratore; la tabella di chi può fare cosa fissata nelle prove; ogni rotta che prende un numero provata con i dati di un'altra azienda; salita di grado; sessioni; forza bruta; intestazioni; richieste scritte male; richieste verso la rete interna. Permessi e separazione tra aziende hanno retto; quello che non reggeva è corretto qui sotto.
 - **Accessi**: prima cinque errori su una email chiudevano fuori anche il vero proprietario (chiunque poteva tenere bloccato il gestore) e non c'era limite per indirizzo. Ora tre conti: stessa email dallo stesso indirizzo (5 in 5 minuti), un indirizzo su qualunque email (30 in 10 minuti), una email da qualunque indirizzo (50 in 15 minuti).
 - **Richieste verso la rete interna**: la lettura delle pagine web si collega all'indirizzo già controllato (prima il nome veniva risolto due volte: un DNS malevolo poteva rispondere prima con un indirizzo pubblico e poi con uno interno); i server di posta scritti da un'azienda devono essere nomi pubblici.
 - **Intestazioni**: HTTPS ricordato al browser (HSTS) quando l'indirizzo pubblico è in HTTPS, niente fotocamera, microfono o posizione, pagina non apribile né caricabile da altri siti.
@@ -140,7 +140,7 @@ Che cosa ha ceduto, e ora non più:
 
 - `deploy/installa.sh` viene provato da zero su cinque sistemi (Ubuntu 22.04, 24.04, 26.04; Debian 12, 13) dal giro «Installazione» di GitHub, su macchine minime con systemd, utente root, senza sudo e senza Python: servizio, HTTPS passando da Caddy, arresto brusco, copia di sicurezza, ripristino, seconda installazione, aggiornamento, riavvio della macchina. La prova è in `strumenti/prova_installazione.sh` e `.py`.
 - Lo script ora: funziona da root senza `sudo`; si ferma se la cartella è in `/root` o `/home`; prende Caddy dal suo archivio ufficiale dove il sistema non lo ha (Ubuntu 22.04); apre le porte 80 e 443 se `ufw` è attivo; avvisa se il dominio non punta ancora al server; esce con errore se il collaudo non passa.
-- **Copia di sicurezza ogni notte** con systemd in `/var/backups/alvea` (ultime 14, controllo di integrità, leggibili solo da `alvea`), `deploy/ripristina.sh` per rimetterla e `deploy/aggiorna.sh` per aggiornare con un comando.
+- **Copia di sicurezza ogni notte** con systemd in `/var/backups/alvea` (ognuna resta circa 15 giorni, controllo di integrità, leggibili solo da `alvea`), `deploy/ripristina.sh` per rimetterla e `deploy/aggiorna.sh` per aggiornare con un comando.
 
 ## Novità della versione 20: pagine legali e giro completo di agenti e pacchetti
 
@@ -163,12 +163,12 @@ Che cosa ha ceduto, e ora non più:
 - **La prova** (`strumenti/prova_launcher.py`) fa quello che fa un cliente, con il programma costruito: prende dal server indirizzo e chiave, verifica il computer, lo collega con un codice usa e getta, scarica i pacchetti controllandone la firma, resta acceso, e controlla che lo stesso codice non valga due volte.
 - **Finestra del launcher** (versione 1.1): aperto con doppio clic mostra logo, indirizzo del proprio Alvea, codice di collegamento, i pulsanti «Verifica questo computer» e «Collega», lo stato e l'elenco degli agenti che possono lavorare su quel computer. I comandi a riga restano tutti. La chiave che controlla i pacchetti la prende dal server a cui viene collegato, quindi lo stesso exe o dmg vale per qualunque installazione.
 - **Tre programmi**: Windows, Mac con processore Apple, Mac con processore Intel. Il sito ha i pulsanti «Scarica per Windows» e «Scarica per Mac» (`/api/launcher/download?os=windows|mac|mac-intel`, che rimanda al rilascio su GitHub o all'indirizzo messo in `LAUNCHER_URL_…`). La finestra viene fotografata a ogni costruzione nei rami `foto-launcher-…`.
-- **Limiti di oggi**: i programmi non sono firmati (macOS e Windows mostrano un avviso alla prima apertura; per toglierlo servono un account sviluppatore Apple e un certificato di firma per Windows); su macOS il sistema lo chiama «Python» negli avvisi e non ha un'icona propria; la finestra è stata fotografata in automatico, non usata a mano da una persona.
+- **Limiti di oggi**: i programmi non sono firmati (macOS e Windows mostrano un avviso alla prima apertura; per toglierlo servono un account sviluppatore Apple e un certificato di firma per Windows); su macOS il sistema lo chiama «Python» negli avvisi e non ha un'icona propria (dalla versione 27 la finestra ha l'icona di Alvea, anche nel Dock); la finestra è stata fotografata in automatico, non usata a mano da una persona.
 
 ## Novità della versione 15: prezzi dal pannello e otto agenti in più
 
 - **Prezzi regolabili dal pannello** (`server/pricing.py`, gruppo «Prezzi»): prezzo mensile di ogni pacchetto e prezzo in più per ogni agente acceso, in euro. Il pagamento parte con l'importo calcolato, senza creare prezzi a mano su Stripe; quando un'azienda abbonata accende o spegne un agente, o il gestore le cambia pacchetto, il prezzo dell'abbonamento viene aggiornato su Stripe. Se Stripe non risponde l'agente si accende lo stesso, l'errore resta nel registro e il prezzo si riallinea alla modifica successiva. I prezzi compaiono nella scheda Abbonamento e sul sito; con tutto a 0 non compare niente e valgono gli ID dei prezzi Stripe.
-- **Otto agenti in più, 28 in tutto**: Personale e Traduzioni (da Start), Facebook, SEO e Blog, Recensioni (da Business), YouTube, TikTok, Contratti (da Completo). Preparano bozze: non pubblicano, non caricano video e non danno pareri legali, e lo dicono. Start ha 9 agenti, Business 19, Completo 28.
+- **Otto agenti in più, 28 in tutto**: Personale e Traduzioni (da Start), Facebook, SEO e Blog, Recensioni (da Business), YouTube, TikTok, Contratti (da Completo). Preparano bozze: non pubblicano, non caricano video e non danno pareri legali, e lo dicono (dalla versione 31 Facebook pubblica, dopo l'approvazione). Start ha 9 agenti, Business 19, Completo 28.
 - **Prova dei modelli** (`python3 manage.py prova-modelli`, anche dalla console del gestore): manda una domanda vera a ogni modello configurato e dice se risponde, in quanto tempo e con quanti token, oppure l'errore esatto del fornitore (chiave sbagliata, nome del modello sbagliato).
 - **Sito animato**: gli elementi compaiono mentre si scorre, l'alveare si muove con la pagina e con il mouse, barra di avanzamento in alto, numeri che salgono, intestazione che si restringe, voce del menu attiva. Senza script, o con «meno movimento» chiesto dal dispositivo, la pagina resta tutta visibile e ferma.
 - **Corretto nel ripasso della logica**: chi era già abbonato poteva aprire un secondo pagamento e ritrovarsi due abbonamenti (ora risponde 409); un prezzo scritto male nel pannello non può superare 20.000 € al mese; la scheda Agenti dice quanto costa accendere un agente.
@@ -186,19 +186,19 @@ Che cosa ha ceduto, e ora non più:
 
 - **Capacità del server** (`python3 manage.py capacita`, mostrata anche a fine installazione e nel pannello del gestore): memoria, processore, disco, FFmpeg, e una stima di quante persone possono lavorare nello stesso momento, con «OK», «ATTENZIONE» o «NON REGGE» per ogni voce e le ipotesi scritte sotto. I numeri di base sono misurati: 240 chat partite insieme tutte riuscite, circa 125 al secondo su 2 core con un modello finto; la stima usa un quarto di quella velocità. Non comprende i limiti del fornitore del modello.
 - **Difetto trovato misurando**: con più di qualche connessione nello stesso istante il server ne rifiutava alcune (coda d'attesa di 5). Ora la coda è di 256 e una prova ne manda 150 insieme.
-- **Console del gestore**: sei comandi di manutenzione lanciabili dal pannello (capacità, collaudo, controllo di produzione, verifica del registro, elenco aziende, firma dei pacchetti). Non è un terminale libero, di proposito: chi rubasse la password del gestore avrebbe in mano il server e i dati di tutti i clienti. Per comandi liberi si usa SSH. Ogni comando finisce nel registro; uno alla volta.
+- **Console del gestore**: sei comandi di manutenzione lanciabili dal pannello (capacità, collaudo, controllo di produzione, verifica del registro, elenco aziende, firma dei pacchetti; dalla versione 15 anche «Prova dei modelli» e dalla 28 «Prova dei servizi»: oggi otto). Non è un terminale libero, di proposito: chi rubasse la password del gestore avrebbe in mano il server e i dati di tutti i clienti. Per comandi liberi si usa SSH. Ogni comando finisce nel registro; uno alla volta.
 - Prove in `tests/test_v12.py`.
 
 ## Novità della versione 11: sito pubblico e due agenti nuovi
 
-- **Sito pubblico sullo stesso server**: la pagina principale `/` è il sito (presentazione, agenti, pacchetti, come funziona, launcher, sicurezza), l'applicazione sta su `/app`. La pagina è costruita dal catalogo (`server/site.py`), quindi mostra sempre gli agenti e i pacchetti veri, con quello che ogni agente fa e non fa ancora. Niente prezzi né promesse che il catalogo non contiene. Stesse regole di sicurezza dell'applicazione: nessuno stile o script in linea, nessuna risorsa esterna. Con `SFB_SITE=0` si spegne.
+- **Sito pubblico sullo stesso server**: la pagina principale `/` è il sito (presentazione, agenti, pacchetti, come funziona, launcher, sicurezza), l'applicazione sta su `/app`. La pagina è costruita dal catalogo (`server/site.py`), quindi mostra sempre gli agenti e i pacchetti veri, con quello che ogni agente fa e non fa ancora. Niente prezzi né promesse che il catalogo non contiene (dalla versione 15 compaiono i prezzi, se il gestore li scrive nel pannello). Stesse regole di sicurezza dell'applicazione: nessuno stile o script in linea, nessuna risorsa esterna. Con `SFB_SITE=0` si spegne.
 - **I collegamenti già mandati continuano a funzionare**: conferma dell'email, nuova password, ritorno dal pagamento arrivano su `/` e `web/sito.js` li porta all'applicazione senza perderli.
 - **Due agenti nuovi, in tutto 20**: **Assistenza** (da Start) risponde alle domande dei clienti cercando nei documenti e nella memoria dell'azienda e salva la risposta come bozza; **Amministrazione** (da Business) prepara preventivi, solleciti e riepiloghi come bozze, senza emettere fatture né muovere soldi. Start ha 7 agenti, Business 14, Completo 20.
 - Prove in `tests/test_v11.py`.
 
 ## Novità della versione 10: installazione con un comando, collaudo, nuovo marchio
 
-- **`deploy/installa.sh`**: un solo comando installa tutto sul server (programmi, `.env` con chiave di cifratura, database, gestore, firma di tutti i pacchetti, avvio automatico, HTTPS) e finisce con il collaudo. Rilanciarlo non tocca quello che c'è già. Con `--prova` non tocca il sistema.
+- **`deploy/installa.sh`**: un solo comando installa tutto sul server (programmi, `.env` con chiave di cifratura, database, gestore, firma di tutti i pacchetti, avvio automatico, HTTPS) e finisce con il collaudo. Rilanciarlo non tocca i dati che ci sono già (riscrive però le impostazioni di systemd e di Caddy, e ricrea la chiave di firma se è stata tolta dal server). Con `--prova` non tocca il sistema.
 - **`python3 manage.py collaudo`**: prova un server acceso — pagina e regole di sicurezza, tutti gli agenti del catalogo, pacchetti presenti, firmati e consegnati, launcher scaricabile, dati chiusi senza accesso, avvisi di pagamento senza firma rifiutati. Con le credenziali di un'azienda e `--agenti` scrive a ogni agente acceso.
 - **Marchio**: nuovo logo e arancione `#FF6A00` su quasi nero `#0B0F14` in schermata, ufficio 3D e icona. Il verde resta solo dove significa «pronto» o «riuscito», gli avvisi sono gialli per non confondersi con l'arancione del marchio.
 - **Nome e logo**: il prodotto si chiama «Alvea», senza «.ai». Nell'intestazione c'è il logo completo del foglio del marchio (`web/logo-alvea.png`), non una scritta rifatta con un altro carattere.
@@ -225,7 +225,7 @@ Che cosa ha ceduto, e ora non più:
 - **Abbonamento con scadenza, gestito dal gestore.** Accanto a ogni azienda c'è «Pagato fino al»: l'ultimo giorno pagato, compreso. Dopo quella data chat, lavori automatici e azioni in attesa si fermano con un messaggio chiaro; gli utenti entrano ancora e i dati restano leggibili. Negli ultimi sette giorni l'azienda vede un avviso in alto. Campo vuoto = nessuna scadenza. Serve a vendere con bonifico o fattura: quando il cliente paga, sposti la data. I giorni si contano sull'orario UTC.
 - **Prova gratuita** per chi si registra da solo: `SFB_TRIAL_DAYS=14` nel `.env` fa nascere l'azienda con la scadenza a 14 giorni, e la pagina di registrazione lo dice. Con 0 non c'è scadenza finché non la metti tu.
 - **Avviso all'80% del tetto di consumo**: una novità per l'azienda, una volta sola, quando attraversa la soglia.
-- **Non c'è ancora il pagamento con carta**: la scadenza si sposta a mano.
+- **Non c'è ancora il pagamento con carta**: la scadenza si sposta a mano (dalla versione 8 c'è, con Stripe).
 
 ## Novità della versione 6: recupero della password e tetto di consumo
 
@@ -259,18 +259,18 @@ Ogni agente ha scritto in `catalog.json` (campo `run`) dove può girare. Il serv
 
 È il programma che il cliente scarica dal sito (pagina di registrazione, oppure Centro di controllo, scheda **Computer**). È un solo file Python, senza dipendenze.
 
-1. **Verifica, senza account.** Controlla sistema, processore, memoria, spazio e i programmi necessari, e per ogni agente scrive `GIRA`, `NON GIRA` con il motivo, oppure `SOLO SUI NOSTRI SERVER`. Per il Video Editor fa una prova vera: monta due secondi di video e dice quanto ci vorrà per un minuto. Il cliente lo fa **prima** di scegliere o pagare.
+1. **Verifica, senza account.** Controlla sistema, processore, memoria, spazio e i programmi necessari, e per ogni agente scrive `GIRA`, `NON GIRA` con il motivo, oppure `SOLO SUI NOSTRI SERVER` (per gli agenti «solo verifica» della tabella, se il computer è adatto: `COMPUTER ADATTO, COLLEGAMENTO IN ARRIVO`). Per il Video Editor fa una prova vera: monta due secondi di video e dice quanto ci vorrà per un minuto. Il cliente lo fa **prima** di scegliere o pagare.
 2. **Collegamento.** L'amministratore crea un codice nella scheda Computer: vale dieci minuti e una volta sola. Il launcher lo scambia con un suo gettone, di cui il server conserva solo l'impronta.
 3. **Lavoro.** Il launcher scarica i pacchetti degli agenti impostati su «Computer», ne controlla la firma, ed esegue i lavori che arrivano. Nella scheda Computer si vedono i computer accesi, il verdetto agente per agente e l'elenco dei lavori.
 
 Sicurezza, in breve:
-- **Pacchetti firmati.** Il launcher esegue codice scaricato: per questo ogni pacchetto ha una firma RSA che il launcher controlla con la chiave pubblica ricevuta insieme al launcher stesso. Senza firma valida non salva e non esegue niente.
+- **Pacchetti firmati.** Il launcher esegue codice scaricato: per questo ogni pacchetto ha una firma RSA che il launcher controlla con la chiave pubblica ricevuta insieme al launcher stesso (il programma già pronto, exe o dmg, la chiede al server la prima volta che si collega: versione 17). Senza firma valida non salva e non esegue niente.
 - **Il gettone del computer apre solo le rotte del launcher**: non la chat, non i dati, non l'archivio.
 - **Agente Dev**: legge e scrive solo nella cartella scelta dal cliente; il server non può mandare comandi, può solo chiedere *per nome* uno dei comandi che il cliente ha scritto nel launcher. Scrivere un file ed eseguire un comando richiedono l'approvazione di un amministratore.
 - **Agente Email in locale**: indirizzo e password della casella restano nel launcher; il server non li riceve.
 - **Arresto d'emergenza**: ferma anche la consegna dei lavori ai computer.
 
-**Firma dei pacchetti.** `python3 manage.py firma-pacchetti` crea la chiave (serve `openssl`) e firma. In demo il server lo fa da solo all'avvio e tiene la chiave in `data/firma_privata.pem`. **Prima di avere clienti veri la chiave privata va tolta dal server**: si firma da un altro computer con `--chiave` e si copiano sul server solo `data/firma_pubblica.json` e `data/firme_pacchetti.json`. Se la chiave resta sul server, chi ruba il server può firmare codice per i computer dei clienti.
+**Firma dei pacchetti.** `python3 manage.py firma-pacchetti` crea la chiave (serve `openssl`) e firma. All'avvio il server firma da solo i pacchetti non ancora firmati, non solo in demo: se la chiave manca ne crea una nuova in `data/firma_privata.pem` (salvo che `SFB_SIGN_KEY` indichi una chiave che sul server non c'è). **Prima di avere clienti veri la chiave privata va tolta dal server**: si firma da un altro computer con `--chiave` e si copiano sul server solo `data/firma_pubblica.json` e `data/firme_pacchetti.json`. Se la chiave resta sul server, chi ruba il server può firmare codice per i computer dei clienti. Attenzione: per quanto detto sopra, tolta la chiave, il server se ne crea una nuova al primo riavvio dopo un aggiornamento che cambia i pacchetti, e lo stesso fa `deploy/installa.sh` se lo rilanci (`firma-pacchetti` senza `--chiave`); `controlla-produzione` lo segnala.
 
 ### Video Editor
 
@@ -290,7 +290,7 @@ Non sono stati clonati né letti: da dove è stato costruito il pacchetto la ret
 ## Novità della versione 4: Ufficio 3D
 
 - **Vista «Ufficio 3D».** Una stanza esplorabile (trascina per ruotare, rotella o due dita per lo zoom, Maiusc e trascina per spostare, frecce e + − da tastiera) con **una postazione per ogni agente acceso** dall'azienda e il Centrale davanti. La stanza nasce da `GET /api/me` (chi è acceso, che postazione ha) e gli stati da `GET /api/summary?office=1`, richiesto ogni secondo e mezzo, ogni mezzo secondo mentre una richiesta è in corso.
-- **Postazioni attrezzate per tipo**, campo `station` di ogni agente in `catalog.json`: `lavagna` (CRM, Marketing, Report), `posta`, `calendario`, `scrittura`, `ricerca`, `audio` (Voce, Ascolto), `negozio`, `canale` (WhatsApp, Telegram, Instagram, LinkedIn), `terminale` (ChatGPT), `squadra`, e `montaggio` (doppio monitor con timeline) già disegnata per il futuro agente video. Per cambiare postazione a un agente basta cambiare quella parola.
+- **Postazioni attrezzate per tipo**, campo `station` di ogni agente in `catalog.json`: `lavagna` (CRM, Marketing, Report), `posta`, `calendario`, `scrittura`, `ricerca`, `audio` (Voce, Ascolto), `negozio`, `canale` (WhatsApp, Telegram, Instagram, LinkedIn), `terminale` (ChatGPT), `squadra`, e `montaggio` (doppio monitor con timeline) già disegnata per il futuro agente video (dalla versione 5 la usa il Video Editor). Per cambiare postazione a un agente basta cambiare quella parola.
 - **Stati veri, in ordine di precedenza:** *fermo* (arresto d'emergenza), *al lavoro* (sta usando uno strumento, con il nome), *sta ragionando* (aspetta il modello), *attende approvazione*, *da collegare*, *pronto*. Ogni personaggio ha un indicatore sopra la testa con colore e movimento diversi, più una posa (mano alzata quando aspetta un'approvazione, mani sulla tastiera quando lavora). Lo stato è scritto anche a parole nell'etichetta e nell'elenco: non dipende dal solo colore.
 - **Clic su un agente o sulla sua postazione:** si aprono la chat diretta, le attività in tempo reale (dal registro) e gli elaborati (bozze, lead, appuntamenti), più le azioni in attesa che un amministratore approva o rifiuta lì. Rotta `GET /api/office/agents/{id}`.
 - **La vista 2D resta**, con il pulsante «Modalità Compatta / Mobile». Su telefono e dove manca WebGL si parte da quella.
@@ -317,7 +317,7 @@ Dalla versione 5 lo stato «sta montando un video» esiste e gli elaborati compr
 | `SFB_SMTP_HOST` e seguenti | vuoto | Se c'è un server di posta, l'account si attiva solo dopo la conferma dell'email |
 | `SFB_TRUST_PROXY` | `0` | `1` dietro un proxy tuo: l'indirizzo del visitatore viene letto da `X-Forwarded-For` |
 
-Il gestore può concedere a una singola azienda le chiavi della piattaforma dalla sua schermata. Con `SFB_REGISTER_PLATFORM_KEYS=1` e la registrazione aperta su Internet chiunque può consumare il tuo credito presso i fornitori dei modelli: non c'è ancora un tetto di spesa per azienda.
+Il gestore può concedere a una singola azienda le chiavi della piattaforma dalla sua schermata. Con `SFB_REGISTER_PLATFORM_KEYS=1` e la registrazione aperta su Internet chiunque può consumare il tuo credito presso i fornitori dei modelli: non c'è ancora un tetto di spesa per azienda (dalla versione 6 c'è il tetto di consumo per azienda, che parte da 0 = nessun tetto).
 
 ### Archivio: regole
 
@@ -347,11 +347,11 @@ Sono in `catalog.json`, unica fonte per server e schermata. Ogni pacchetto conti
 
 | Pacchetto | Tetto di agenti | Aggiunge | Lavori automatici | Documenti in memoria | Archivio |
 |---|---|---|---|---|---|
-| Start | 6 | Email, Calendario, Contenuti, Ricerca, Report, Telegram | 2 | 5 | 200 MB |
-| Business | 11 | Shopify, CRM Lead, Marketing, ChatGPT (terzo modello), Team (più utenti) | 10 | 50 | 2.000 MB |
-| Completo | 16 | WhatsApp, Instagram, LinkedIn, Voce, Ascolto | 50 | 500 | 20.000 MB |
+| Start | 9 | Email, Calendario, Contenuti, Ricerca, Report, Telegram, Assistenza, Personale, Traduzioni | 2 | 5 | 200 MB |
+| Business | 19 | Shopify, CRM Lead, Marketing, ChatGPT (terzo modello), Team (più utenti), Video Editor, Amministrazione, Facebook, SEO e Blog, Recensioni | 10 | 50 | 2.000 MB |
+| Completo | 28 | WhatsApp, Instagram, LinkedIn, Voce, Ascolto, Dev, YouTube, TikTok, Contratti | 50 | 500 | 20.000 MB |
 
-Per spostare un agente, cambiare un limite o aggiungere un quarto pacchetto si cambia solo `catalog.json`. Il pacchetto di un'azienda si cambia dalla schermata del gestore oppure con `python3 manage.py pacchetto ID NOME`.
+Per spostare un agente, cambiare un limite o aggiungere un quarto pacchetto si cambia solo `catalog.json`, e poi si riavvia il server. Un quarto pacchetto però nel pannello non avrà i suoi campi di prezzo e crediti (in `server/settings.py` sono scritti per tre pacchetti) e il sito dirà ancora «Tre pacchetti» (`server/site.py`). Il pacchetto di un'azienda si cambia dalla schermata del gestore oppure con `python3 manage.py pacchetto ID NOME`.
 
 ## Collegare Google
 
@@ -387,7 +387,8 @@ I token di Google si salvano solo cifrati: serve `SFB_SECRET_KEY` e il pacchetto
 | CRM Lead | Lead salvati dentro la piattaforma | HubSpot e altri CRM esterni |
 | Team | Più utenti con ruoli (operatore, amministratore) | — |
 | ChatGPT | Terzo modello selezionabile | — |
-| Contenuti, Marketing, Instagram, LinkedIn | Scrivono e salvano bozze | Pubblicazione automatica, account pubblicitari |
+| Contenuti, Marketing, LinkedIn | Scrivono e salvano bozze | Pubblicazione automatica, account pubblicitari |
+| Facebook, Instagram | Dalla versione 31 pubblicano sulla pagina dell'azienda dopo l'approvazione (provato solo con un Meta finto) | Account pubblicitari |
 | Voce | Prepara copioni di telefonate | Chiamate vere |
 | Ascolto | Ricava verbali da una trascrizione incollata | Trascrizione dell'audio |
 
@@ -398,15 +399,15 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 ## Regole che il server applica
 
 - **Team e pacchetti**: un agente spento o fuori dal tetto del pacchetto viene rifiutato dal server, con i suoi strumenti, il suo modello e i suoi lavori automatici; non è solo nascosto nella schermata. Un'azione già in attesa di approvazione non parte se nel frattempo il suo agente è stato spento.
-- **Aziende separate**: ogni riga di dati porta l'azienda; ogni query la filtra. Vale anche per memoria, novità, lavori automatici, collegamento Google, agenti scelti e file. Il gestore non entra nei dati delle aziende. Nessuna azienda viene mai cancellata dal database, così i suoi numeri non passano a un'altra.
+- **Aziende separate**: ogni riga di dati porta l'azienda; ogni query la filtra. Vale anche per memoria, novità, lavori automatici, collegamento Google, agenti scelti e file. Il gestore non entra nei dati delle aziende. Nessuna azienda viene mai cancellata dal database, così i suoi numeri non passano a un'altra (dalla versione 22 un'azienda si può cancellare per intero, solo dal server con `manage.py cancella-azienda`: con lei si tolgono tutte le sue righe, così a un'azienda nuova non passa niente).
 - **Approvazioni**: email, Telegram, WhatsApp ed eventi su Google Calendar non partono. Creano una richiesta che solo un amministratore approva; un'azione approvata parte una volta sola. Vale anche per i lavori automatici: niente esce senza una persona.
 - **Lavori automatici**: dopo 3 errori di fila vanno in pausa con un avviso. Se il server resta spento, al riavvio ogni lavoro scaduto parte una volta, non una per ogni giro perso. Girano a nome di chi li ha creati.
 - **Memoria**: un agente non scrive in memoria da solo. Può proporre un fatto; entra solo dopo la conferma di un amministratore. Così un testo malevolo in una email o in una pagina non può lasciare istruzioni che verrebbero rilette in ogni conversazione.
 - **Accesso Google**: codice di autorizzazione con PKCE, `state` monouso valido 10 minuti e legato al browser che ha iniziato. I token non escono mai dalle API. Scollegando, viene chiesta la revoca a Google e i token vengono cancellati.
 - **Arresto d'emergenza**: ferma chat, lavori automatici ed esecuzione delle azioni approvate. Alla ripartenza i giri saltati non vengono recuperati.
 - **Registro**: ogni azione finisce in un registro a catena di hash. Una riga cambiata o cancellata rompe la catena.
-- **Accessi**: password con PBKDF2-SHA256 (600.000 giri), sessioni di 12 ore, blocco dopo 5 tentativi sbagliati.
-- **Credenziali dei collegamenti**: cifrate se `SFB_SECRET_KEY` è impostata e `cryptography` è installato. Altrimenti restano in chiaro e la schermata lo segnala (i token Google in quel caso non si salvano affatto).
+- **Accessi**: password con PBKDF2-SHA256 (600.000 giri), sessioni di 12 ore, blocco per qualche minuto dopo 5 tentativi sbagliati sulla stessa email dallo stesso indirizzo (dalla versione 22 anche dopo 30 da un indirizzo in 10 minuti e 50 su una email in 15 minuti).
+- **Credenziali dei collegamenti**: cifrate se `SFB_SECRET_KEY` è impostata e `cryptography` è installato. Senza `SFB_SECRET_KEY` restano in chiaro e la schermata lo segnala (i token Google in quel caso non si salvano affatto); con la chiave ma senza `cryptography` il salvataggio viene rifiutato.
 - **Testi esterni**: email, pagine, messaggi e fogli arrivano all'agente marcati come dati non fidati. Gli agenti aprono solo indirizzi scritti dall'utente o trovati dalla ricerca nella stessa richiesta, mai reti interne.
 
 ## Limiti da conoscere
@@ -420,14 +421,14 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 - **Il launcher non si aggiorna da solo**: i pacchetti sì, il programma no. La scheda Computer mostra la versione di ogni launcher.
 - **Un lavoro alla volta per computer, e uno alla volta sul server.** Un montaggio lungo fa aspettare i successivi.
 - **Gli strumenti brevi sul computer (Dev, Email) aspettano la risposta per 30 secondi**; il modello locale per 110. Con il computer spento l'agente lo dice subito.
-- I lavori automatici consumano token a ogni giro: la scheda Consumi mostra quanto. Non c'è un tetto di spesa per azienda.
+- I lavori automatici consumano token a ogni giro: la scheda Consumi mostra quanto. Non c'è un tetto di spesa per azienda (dalla versione 6 c'è: il tetto di consumo, accanto a ogni azienda nella schermata del gestore).
 
 ## Cosa non è stato provato
 
-- **Nessuna chiamata a servizi veri.** Claude, Kimi, ChatGPT, Google (consenso, Gmail, Calendar, Fogli), Telegram, WhatsApp, Shopify, Brave, IMAP e SMTP sono scritti secondo la documentazione ma provati solo contro servizi finti locali (modelli, Google, Telegram) o non provati affatto (gli altri). La prima prova con chiavi vere va fatta da te.
+- **Nessuna chiamata a servizi veri.** Claude, Kimi, ChatGPT, Google (consenso, Gmail, Calendar, Fogli), Telegram, WhatsApp, Shopify, Brave, IMAP e SMTP sono scritti secondo la documentazione ma provati solo contro servizi finti locali (modelli, Google, Telegram, Brave, IMAP e SMTP) o non provati affatto (WhatsApp e Shopify). La prima prova con chiavi vere va fatta da te.
 - **L'invio vero dell'email di conferma** e i caricamenti oltre i 24 MB. Il lettore dei caricamenti è stato provato anche con il contenuto spezzato in pezzi da 1 byte.
-- **Solo Linux**, con Python 3.11 e 3.13. Per Python 3.9 è stata controllata la sintassi, non l'esecuzione. Su macOS e Windows non è stato eseguito.
-- **Il launcher è stato eseguito solo su Linux.** Su macOS e Windows è stata controllata solo la sintassi; la lettura della memoria su Windows non è stata provata. Sul computer del cliente serve Python 3.9 o successivo: **non c'è un installatore con doppio clic** (richiede firma del programma per macOS e Windows, che da qui non si può fare).
+- **Solo Linux**, con Python 3.11 e 3.13. Per Python 3.9 è stata controllata la sintassi, non l'esecuzione. Su macOS e Windows non è stato eseguito (dalla versione 17 il server viene acceso anche su Windows e macOS di GitHub, per la prova del launcher; le prove automatiche no).
+- **Il launcher è stato eseguito solo su Linux.** Su macOS e Windows è stata controllata solo la sintassi; la lettura della memoria su Windows non è stata provata. Sul computer del cliente serve Python 3.9 o successivo: **non c'è un installatore con doppio clic** (richiede firma del programma per macOS e Windows, che da qui non si può fare). Dalla versione 17 il launcher è costruito e provato in automatico anche su Windows e macOS, e c'è il programma già pronto, exe e dmg, che si apre con doppio clic ma non è firmato.
 - **Ollama, SearXNG e un server di posta veri non sono stati usati**: il modello locale è stato provato con il modello finto, la ricerca con un SearXNG finto, la posta con server IMAP e SMTP finti.
 - **Video grandi**: provati montaggi fino a 80 secondi in 1080×1920. Non provati file di centinaia di megabyte né il limite di caricamento su connessioni lente.
 - **L'Ufficio 3D è stato provato solo in Chrome senza schermo, con il disegno fatto dal processore** (SwiftShader), a 1440×950 e a 390×844 con tocco simulato. Non è stato provato su una scheda grafica vera, né su Safari, Firefox o un telefono reale: lì vanno guardati fluidità e consumo di batteria.
@@ -438,7 +439,7 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 ## Come può verificarlo una terza persona
 
 ```bash
-python3 -m unittest discover -s tests -v     # 285 prove, senza chiavi e senza Internet (13 chiedono FFmpeg e openssl, altrimenti alcune vengono saltate)
+python3 -m unittest discover -s tests -v     # 285 prove, senza chiavi e senza Internet (10 chiedono FFmpeg o openssl: se mancano vengono saltate)
 python3 manage.py verifica-registro          # ricalcola la catena di ogni azienda
 python3 strumenti/traduzioni.py en           # testi senza traduzione inglese: deve dire «mancano 0» su ogni riga
 ```
@@ -451,26 +452,26 @@ A mano: entra con Demo Start, tocca un agente bloccato, e manda `POST /api/chat`
 
 ## Prima di darlo a un'azienda vera
 
-1. **HTTPS.** Il server non cifra il traffico. Va messo dietro un proxy HTTPS (per esempio Caddy) e solo allora `SFB_HOST` può uscire da 127.0.0.1. Con HTTPS imposta `SFB_PUBLIC_URL` all'indirizzo pubblico.
+1. **HTTPS.** Il server non cifra il traffico. Va messo dietro un proxy HTTPS (per esempio Caddy, sullo stesso server) lasciando `SFB_HOST=127.0.0.1` e con `SFB_TRUST_PROXY=1`: `controlla-produzione` lo pretende. Con HTTPS imposta `SFB_PUBLIC_URL` all'indirizzo pubblico.
 2. **Copie di sicurezza** della cartella `storage/`, del file `data/salesforb.db` e del file `.env` (senza `SFB_SECRET_KEY` le credenziali cifrate e i collegamenti Google sono persi).
 3. **Prova con chiavi vere** di ogni collegamento che vendi.
 4. **Verifica Google** dell'applicazione, se vendi l'accesso Google (vedi sopra).
-5. **Recupero password**: oggi la cambia un altro amministratore. Non c'è invio per email né secondo fattore. Con la registrazione aperta diventa urgente: chi si registra da solo ed è l'unico amministratore, se dimentica la password resta fuori.
-   **Tetto di spesa** per azienda sui modelli: non c'è.
+5. **Recupero password**: oggi la cambia un altro amministratore. Non c'è invio per email né secondo fattore (dalla versione 6 c'è il recupero per email, se la posta è configurata, e dalla 23 l'accesso in due passaggi). Con la registrazione aperta diventa urgente: chi si registra da solo ed è l'unico amministratore, se dimentica la password resta fuori.
+   **Tetto di spesa** per azienda sui modelli: non c'è (dalla versione 6 c'è).
    **Proxy**: i caricamenti grandi richiedono che il proxy HTTPS accetti corpi fino a `SFB_UPLOAD_MAX_MB`.
 6. **Privacy**: messaggi, posta letta e documenti in memoria vanno ai fornitori dei modelli e restano in chiaro nel database. Servono informativa e accordi sul trattamento dei dati con i clienti: da far vedere a un legale.
 7. **Nome**: «Alvea» è vicino a un marchio noto. Controllo sul marchio prima di venderlo.
-8. **Fatturazione**: non c'è. La scheda Consumi dà i token per azienda, da moltiplicare per i listini.
+8. **Fatturazione**: non c'è. La scheda Consumi dà i token per azienda, da moltiplicare per i listini (dalla versione 8 l'incasso con carta c'è, con Stripe; la fattura elettronica no).
 
 ## Rapporto con il SourceKit
 
-Questo server non usa Agno, Hatchet, ToolHive né Activepieces: è scritto da zero con la libreria standard, perché si avvii con un comando e si possa provare per intero. Lavori automatici, accesso Google e memoria della versione 2 sono anch'essi scritti a mano. I sorgenti del kit restano la strada per andare oltre: Agno per memoria per significato, squadre di agenti e più modelli; OpenConnector o Activepieces per gli altri servizi con OAuth (Microsoft, HubSpot, Instagram, LinkedIn). I punti dove innestarli sono `server/agents.py` (ciclo modello-strumenti), `server/tools.py` (elenco degli strumenti), `server/memory.py` (ricerca) e `server/google.py` (modello per un altro OAuth).
+Questo server non usa Agno, Hatchet, ToolHive né Activepieces: è scritto da zero con la libreria standard, perché si avvii con un comando e si possa provare per intero. Lavori automatici, accesso Google e memoria della versione 2 sono anch'essi scritti a mano. I sorgenti del kit restano la strada per andare oltre: Agno per memoria per significato, squadre di agenti e più modelli; OpenConnector o Activepieces per gli altri servizi con OAuth (Microsoft, HubSpot, LinkedIn; Instagram dalla versione 31 è collegato con `server/social.py`). I punti dove innestarli sono `server/agents.py` (ciclo modello-strumenti), `server/tools.py` (elenco degli strumenti), `server/memory.py` (ricerca) e `server/google.py` (modello per un altro OAuth).
 
 ## File
 
 ```
 catalog.json        pacchetti, limiti e agenti
-manage.py           comandi: init, demo, aziende, pacchetto, verifica-registro
+manage.py           comandi: init, demo, aziende, pacchetto, verifica-registro e gli altri (python3 manage.py --help)
 server/app.py       API e permessi            server/agents.py     motore agenti e approvazioni
 server/tools.py     strumenti                 server/connectors.py credenziali e servizi esterni
 server/google.py    accesso Google            server/scheduler.py  lavori automatici
@@ -487,5 +488,5 @@ packages/email      posta dal computer        packages/modello     modello local
 launcher/           il programma per il computer del cliente (lo stesso che il sito fa scaricare)
 web/app.js          schermata                 web/office.js        stanza, postazioni, personaggi
 web/vendor/mini3d.js motore 3D locale (WebGL) storage/             file delle aziende (creata al primo caricamento)
-tests/              prove (base.py, test_server.py, test_nuove.py, test_v3.py, test_v4.py, test_v5.py)
+tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v24.py)
 ```

@@ -5,8 +5,8 @@ Per i dettagli di ogni funzione c'è `LEGGIMI.md`. Per provarlo sul tuo computer
 
 ## 1. Cosa serve
 
-- Un server Linux (VPS) raggiungibile da Internet, con **Ubuntu 22.04, 24.04 o 26.04** oppure **Debian 12 o 13**: sono i cinque sistemi su cui l'installazione viene provata da zero a ogni modifica. Bastano 2 GB di memoria per cominciare; lo script alla fine dice quante persone regge.
-- Un nome (`app.tuodominio.it`) che punta all'indirizzo del server: nel pannello di chi ti ha venduto il dominio crea un record **A** con l'indirizzo IP della VPS. Se non l'hai ancora fatto l'installazione va avanti lo stesso e te lo ricorda: l'HTTPS parte da solo appena il nome risponde.
+- Un server Linux (VPS) raggiungibile da Internet, con **Ubuntu 22.04, 24.04 o 26.04** oppure **Debian 12 o 13**: sono i cinque sistemi su cui l'installazione viene provata da zero ogni volta che cambia e una volta alla settimana. Bastano 2 GB di memoria per cominciare; lo script alla fine dice quante persone regge.
+- Un nome (`app.tuodominio.it`) che punta all'indirizzo del server: nel pannello di chi ti ha venduto il dominio crea un record **A** con l'indirizzo IP della VPS. Se non l'hai ancora fatto l'installazione va avanti lo stesso e te lo ricorda: l'HTTPS parte da solo appena il nome risponde (non provato con servizi veri: nelle prove il certificato è finto).
 - Le porte 80 e 443 aperte verso il server (se il fornitore della VPS ha un suo firewall nel pannello, aprile lì).
 - Almeno una chiave di un modello (Claude, Kimi o ChatGPT), oppure Ollama sul server.
 
@@ -21,15 +21,15 @@ sudo bash deploy/installa.sh --dominio app.tuodominio.it --email tu@tuodominio.i
 
 Se sulla VPS entri già come `root` (succede spesso), scrivi gli stessi comandi **senza** `sudo`. Scarica sempre in `/opt/alvea`: se la cartella sta in `/root` o in `/home` lo script si ferma e ti dice come spostarla, perché il servizio per sicurezza non può entrare nelle cartelle personali.
 
-Lo script fa tutto in ordine e ti dice a che punto è: installa i programmi che servono (Python, la cifratura, FFmpeg, Caddy: non devi installare niente prima), crea il file `.env` con la chiave di cifratura, crea il database e il tuo utente **gestore** (la password te la chiede lui), **firma tutti i pacchetti per i computer dei clienti**, accende l'avvio automatico, programma **una copia di sicurezza ogni notte**, apre le porte 80 e 443 se sul server è attivo il firewall `ufw`, configura l'HTTPS e alla fine fa il collaudo. Si può rilanciare quante volte vuoi: non cancella e non riscrive niente di quello che c'è già. Se il collaudo finale non passa lo dice chiaramente e ti indica dove guardare.
+Lo script fa tutto in ordine e ti dice a che punto è: installa i programmi che servono (Python, la cifratura, FFmpeg, Caddy: non devi installare niente prima), crea il file `.env` con la chiave di cifratura, crea il database e il tuo utente **gestore** (la password te la chiede lui), **firma tutti i pacchetti per i computer dei clienti**, accende l'avvio automatico, programma **una copia di sicurezza ogni notte**, apre le porte 80 e 443 se sul server è attivo il firewall `ufw`, configura l'HTTPS e alla fine fa il collaudo. Si può rilanciare quante volte vuoi: non cancella niente e non cambia `.env`, database, file dei clienti e gestore. Riscrive solo le impostazioni di avvio automatico e di Caddy: se avevi cambiato a mano `/etc/caddy/Caddyfile`, rifai la modifica. Se hai portato fuori dal server la chiave che firma i pacchetti, leggi l'attenzione al punto 4. Se il collaudo finale non passa lo dice chiaramente e ti indica dove guardare.
 
 Quando ha finito apri `https://app.tuodominio.it`, entra come gestore e scrivi le chiavi dei modelli in **Impostazioni della piattaforma**. I punti 3, 4 e 5 qui sotto servono solo se preferisci fare i passi a mano o vuoi capire cosa ha fatto lo script.
 
 Alla fine lo script dice anche **quanto regge il server**: memoria, processore, disco e circa quante persone possono lavorarci insieme. Lo rivedi quando vuoi con `python3 manage.py capacita` oppure nel pannello del gestore, sezione Server, dove c'è anche la **Console** con i comandi di manutenzione pronti.
 
-Se vuoi vederlo con i tuoi occhi sulla tua VPS, **prima di aprire ai clienti**, c'è la prova di carico: `python3 strumenti/prova_carico.py 60 40` fa lavorare insieme 60 aziende finte per 40 secondi su una copia a parte (non tocca i tuoi dati), poi spegne quel server di colpo e lo riavvia, e ti dice tempi, errori e se ogni azienda ha visto solo i suoi dati. Su una macchina a 2 core ha retto 100 aziende che lavorano fitto, circa 220 richieste al secondo. Se un giorno il server è oltre il limite non si rompe: chi lavora legge «Il server è molto carico, riprova tra qualche secondo», e nel registro (`journalctl -u alvea`) trovi la riga «server sovraccarico». È il segnale per passare a una VPS più grande.
+Se vuoi vederlo con i tuoi occhi sulla tua VPS, **prima di aprire ai clienti**, c'è la prova di carico: `python3 strumenti/prova_carico.py 60 40` fa lavorare insieme 60 aziende finte per 40 secondi su una copia a parte (non tocca i tuoi dati), poi spegne quel server di colpo e lo riavvia, e ti dice tempi, errori e se ogni azienda ha visto solo i suoi dati. Su una macchina a 2 core ha retto 100 aziende che lavorano fitto, circa 220 richieste al secondo. Se un giorno il server è oltre il limite non si rompe: chi lavora legge «Il server è molto carico in questo momento. Riprova tra qualche secondo.», e nel registro (`journalctl -u alvea`) trovi la riga «server sovraccarico». È il segnale per passare a una VPS più grande.
 
-Dopo aver scritto la chiave di un modello nelle impostazioni, provala subito: nel pannello, Console → **Prova dei modelli** (oppure `python3 manage.py prova-modelli`). Ti dice se il modello risponde o l'errore esatto, per esempio una chiave sbagliata o un nome di modello che il fornitore non conosce.
+Dopo aver scritto la chiave di un modello nelle impostazioni, provala subito: nel pannello, Console → **Prova dei modelli** (oppure `python3 manage.py prova-modelli`). Ti dice se il modello risponde o l'errore esatto, per esempio una chiave sbagliata o un nome di modello che il fornitore non conosce (non provata con servizi veri).
 
 Per rifare il collaudo in qualsiasi momento:
 
@@ -57,20 +57,23 @@ ANTHROPIC_API_KEY=...        # oppure MOONSHOT_API_KEY, OPENAI_API_KEY, OLLAMA_B
 sudo python3 manage.py firma-pacchetti
 ```
 
-Va rifatto ogni volta che aggiorni il codice. **Prima di avere clienti veri** sposta `data/firma_privata.pem` su un altro computer e firma da lì con `--chiave`: se resta sul server, chi entra nel server può mandare codice ai computer dei clienti.
+Va rifatto ogni volta che aggiorni il codice. **Prima di avere clienti veri** sposta `data/firma_privata.pem` su un altro computer e firma da lì con `--chiave`, poi copia sul server `data/firma_pubblica.json` e `data/firme_pacchetti.json`: se la chiave resta sul server, chi entra nel server può mandare codice ai computer dei clienti.
+
+**Attenzione:** oggi, se la chiave non è sul server, il server se ne crea una nuova da solo quando rilanci `installa.sh` e al primo riavvio dopo un aggiornamento che cambia i pacchetti. `controlla-produzione` lo segnala come «DA FARE».
 
 ## 5. (A mano) HTTPS e avvio automatico
 
 ```sh
+sudo useradd --system --home /opt/alvea --shell /usr/sbin/nologin alvea   # l'utente del servizio, se non c'è ancora
 sudo chown -R alvea: /opt/alvea/data /opt/alvea/.env
 sudo mkdir -p /opt/alvea/storage && sudo chown alvea: /opt/alvea/storage
 sudo cp deploy/alvea.service /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now alvea
-sudo cp deploy/Caddyfile /etc/caddy/Caddyfile     # poi cambia app.tuodominio.it dentro il file
+sudo cp deploy/Caddyfile /etc/caddy/Caddyfile     # serve Caddy installato; poi cambia app.tuodominio.it dentro il file
 sudo systemctl reload caddy
 ```
 
-Caddy prende da solo il certificato HTTPS. Apri `https://app.tuodominio.it`: deve comparire la pagina di accesso.
+Caddy prende da solo il certificato HTTPS (non provato con servizi veri). Apri `https://app.tuodominio.it`: deve comparire il sito di Alvea; la pagina di accesso è su `/app`.
 
 ## 6. Controllo finale
 
@@ -87,15 +90,15 @@ Il sito pubblico è già dentro: sta sullo stesso server, all'indirizzo principa
 - `https://app.tuodominio.it/` → il **sito**: presentazione, tutti gli agenti, i tre pacchetti, il launcher da scaricare.
 - `https://app.tuodominio.it/app` → l'**applicazione**: accesso, registrazione, ufficio, Centro di controllo.
 
-Agenti e pacchetti del sito vengono dal catalogo (`catalog.json`): se cambi il catalogo, il sito cambia da solo. Se la registrazione è chiusa, i pulsanti «Prova Alvea» diventano «Accedi». Se c'è la prova gratuita, il sito dice quanti giorni dura. Chi apre un collegamento ricevuto per email (conferma, nuova password, ritorno dal pagamento) viene portato da solo all'applicazione.
+Agenti e pacchetti del sito vengono dal catalogo (`catalog.json`): se cambi il catalogo, il sito cambia da solo dopo un riavvio (`sudo systemctl restart alvea`). Se la registrazione è chiusa, i pulsanti «Prova Alvea» diventano «Accedi». Se c'è la prova gratuita, il sito dice quanti giorni dura. Chi apre un collegamento ricevuto per email (conferma, nuova password, ritorno dal pagamento) viene portato da solo all'applicazione.
 
-**In inglese.** Il sito c'è anche in inglese: `/en` (e `/en/privacy`, `/en/terms`, `/en/cookies`), con il pulsante IT/EN in alto. L'applicazione ha lo stesso pulsante nella schermata di accesso e nella barra in alto; la scelta resta, e da lì in poi email e agenti parlano a quella persona nella sua lingua. Non c'è niente da impostare. I testi inglesi stanno in `i18n/en.json`; dopo aver cambiato un testo italiano, `python3 strumenti/traduzioni.py en` dice che cosa è rimasto senza traduzione. Quello che scrivono i clienti e gli agenti non viene mai tradotto.
+**In inglese.** Il sito c'è anche in inglese: `/en` (e `/en/privacy`, `/en/terms`, `/en/cookies`), con il pulsante IT/EN in alto. L'applicazione ha lo stesso pulsante nella schermata di accesso e nella barra in alto; la scelta resta, e da lì in poi email e agenti parlano a quella persona nella sua lingua (per gli agenti non provato con servizi veri). Non c'è niente da impostare. I testi inglesi stanno in `i18n/en.json`; dopo aver cambiato un testo italiano, `python3 strumenti/traduzioni.py en` dice che cosa è rimasto senza traduzione. Quello che scrivono i clienti e gli agenti non viene mai tradotto.
 
 Il sito mostra i prezzi solo se li hai scritti nel pannello (Impostazioni, gruppo «Prezzi»). Testi e sezioni stanno in `server/site.py`, l'aspetto in `web/sito.css`.
 
 **Pagine legali e dati dell'azienda.** Il sito ha tre pagine: `/privacy`, `/condizioni` e `/cookie`, collegate in fondo a ogni pagina. I tuoi dati (ragione sociale, partita IVA, sede, email, PEC, REA, fornitore del server) li scrivi nel pannello del gestore, Impostazioni, gruppo «Azienda»: compaiono subito nelle pagine e in fondo al sito. Quello che manca si legge come «[da compilare: …]» e `controlla-produzione` lo segnala come «DA FARE». Chi si registra deve spuntare l'accettazione: nel registro dell'azienda resta scritto quale versione ha accettato. I testi stanno in `server/legal.py`, una sezione per riga: sono una base scritta su come funziona la piattaforma, **da far rivedere a un legale prima di vendere**; quando li cambi, cambia anche la data `VERSION` in cima al file.
 
-Se hai già un sito altrove e qui vuoi solo l'applicazione, scrivi `SFB_SITE=0` nel file `.env`: la pagina principale torna a essere l'accesso. Sul tuo sito metti tre collegamenti: Accedi → `/app`, Registrati → `/app#registrati`, Launcher → `/api/launcher/download`.
+Se hai già un sito altrove e qui vuoi solo l'applicazione, scrivi `SFB_SITE=0` nel file `.env`: la pagina principale torna a essere l'accesso. Con il sito spento spariscono anche le pagine legali e la spunta per accettarle alla registrazione. Sul tuo sito metti tre collegamenti: Accedi → `/app`, Registrati → `/app#registrati`, Launcher → `/api/launcher/download`.
 
 ## 8. Primo cliente
 
@@ -103,29 +106,29 @@ Chi si registra sceglie «Per la mia azienda» oppure «Solo per me» (professio
 
 1. Entra come gestore: vedi le aziende e i loro pacchetti.
 2. Il cliente si registra da `#registrati`, sceglie gli agenti e inserisce le sue chiavi dei modelli (chi si registra da solo non usa le tue, a meno che tu non glielo conceda).
-3. Se vuole agenti sul suo computer (Video Editor, Email, Dev, modello locale): scarica il launcher, lo apre, e scrive il codice che crea in **Centro di controllo › Computer**. Sul suo computer serve Python 3.9 o successivo.
+3. Se vuole agenti sul suo computer (Video Editor, Email, Dev, modello locale): scarica il launcher, lo apre, e scrive il codice che crea in **Centro di controllo › Computer**. Sul suo computer serve Python 3.9 o successivo, a meno che usi il launcher già pronto (exe o dmg, più sotto).
 
 ### Impostazioni dal pannello (senza toccare il file)
 
 Entra come gestore: sotto l'elenco delle aziende c'è **Impostazioni della piattaforma**. Lì scrivi, un gruppo alla volta, quello che serve per far girare tutto:
 
 - **Modelli**: le chiavi di Claude, Kimi e ChatGPT, oppure l'indirizzo di Ollama.
-- **Posta**: server, porta, utente e password della casella che manda le email di conferma e di recupero password. Il pulsante **Manda un'email di prova** la spedisce al tuo indirizzo: se non arriva, leggi l'errore lì sotto.
+- **Posta**: server, porta, utente e password della casella che manda le email di conferma e di recupero password. Il pulsante **Manda un'email di prova** la spedisce al tuo indirizzo: se non arriva, leggi l'errore lì sotto (non provato con servizi veri).
 - **Ricerca web**, **Google**, **Social** (Facebook e Instagram, qui sotto), **Registrazione** (aperta o chiusa, giorni di prova gratuita).
 - **Pagamenti**: le chiavi di Stripe (qui sotto).
 
-**Come sapere che funziona, dopo aver scritto una chiave.** Sempre da gestore, nella **Console** ci sono due pulsanti fatti per questo:
+**Come sapere che funziona, dopo aver scritto una chiave.** Sempre da gestore, nella **Console** ci sono due pulsanti fatti per questo (non provati con servizi veri):
 
 - **Prova dei modelli**: manda una domanda vera a ogni modello che ha una chiave e poi gli fa usare uno strumento, come fanno gli agenti quando mandano un'email o scrivono un lead. Costa pochi token. Se la chiave o il nome del modello sono sbagliati lo leggi lì, con la risposta del fornitore.
-- **Prova dei servizi**: controlla posta (fa l'accesso, non spedisce niente), ricerca, Stripe (la chiave e ogni prezzo `price_…` che hai scritto) e Google, con chiamate che non costano. Per Stripe ti ripete l'indirizzo del webhook e gli eventi da accendere.
+- **Prova dei servizi**: controlla posta (fa l'accesso, non spedisce niente), ricerca, Stripe (la chiave e ogni prezzo `price_…` che hai scritto) e Google (per Google guarda solo che l'ID sia scritto giusto), con chiamate che non costano. Per Stripe ti ripete l'indirizzo del webhook e gli eventi da accendere.
 
-Due cose su **Kimi**: il modello di partenza (`kimi-k3`) ragiona sempre prima di rispondere e, se non gli dici niente, al massimo: risposte migliori ma più lente e più care. Nel gruppo Modelli puoi scrivere `low` nel campo «Kimi: quanto ragiona» per i lavori d'ufficio, e alzare i **secondi di attesa** se un modello ti risponde spesso «non ha risposto entro 120 secondi».
+Due cose su **Kimi**: il modello di partenza (`kimi-k3`) ragiona sempre prima di rispondere e, se non gli dici niente, al massimo: risposte migliori ma più lente e più care (non provato con servizi veri). Nel gruppo Modelli puoi scrivere `low` nel campo «Kimi: quanto ragiona» per i lavori d'ufficio, e alzare i **secondi di attesa** se un modello ti risponde spesso «non ha risposto entro 120 secondi».
 
-Quello che salvi vale subito, senza riavviare, e vale più del file `.env`. Chiavi e password non vengono mai rimostrate: vedi solo «impostata». Nel file `.env` restano obbligatorie solo le righe del punto 3 (indirizzo, HTTPS, `SFB_SECRET_KEY`): senza `SFB_SECRET_KEY` il pannello rifiuta di salvare chiavi e password.
+Quello che salvi vale subito, senza riavviare, e vale più del file `.env`. Chiavi e password non vengono mai rimostrate: vedi solo «impostata». Nel file `.env` restano obbligatorie solo le prime quattro righe del punto 3 e `SFB_SECRET_KEY` (la scrive lo script): senza `SFB_SECRET_KEY` il pannello rifiuta di salvare chiavi e password.
 
 ### Facebook e Instagram
 
-Gli agenti Facebook e Instagram possono pubblicare sulla pagina dell'azienda, ma **solo dopo che un amministratore ha approvato il post**. Senza questa configurazione restano alle bozze.
+Gli agenti Facebook e Instagram possono pubblicare sulla pagina dell'azienda, ma **solo dopo che un amministratore ha approvato il post** (provato solo con un Meta finto, non con servizi veri). Senza questa configurazione restano alle bozze.
 
 1. Su [developers.facebook.com](https://developers.facebook.com) crea un'applicazione di tipo «Business» e aggiungi l'accesso con Facebook.
 2. Come indirizzo di ritorno registra quello che il pannello ti mostra nel gruppo **Social** (è `https://<il tuo dominio>/api/social/meta/callback`).
@@ -142,7 +145,7 @@ Finché Meta non ha approvato i permessi (`pages_show_list`, `pages_read_engagem
 4. Nel pannello, gruppo **Pagamenti**, incolla chiave, segreto e i tre prezzi. Salva.
 5. In Stripe attiva il **portale clienti** (Impostazioni → Fatturazione → Portale clienti) e lascia accese «aggiorna metodo di pagamento», «storico fatture» e «annulla abbonamento» alla fine del periodo. Senza questo passo il pulsante «Carta, ricevute e disdetta» dà errore.
 
-Da quel momento ogni azienda vede la scheda **Abbonamento** con il pulsante **Paga con carta**: il numero della carta si scrive sulla pagina di Stripe, mai sul tuo server. A ogni addebito riuscito Stripe avvisa il server e la data «Pagato fino al» si sposta da sola. Se il cliente disdice, resta attivo fino all'ultimo giorno pagato e poi gli agenti vanno in pausa.
+Da quel momento ogni azienda vede la scheda **Abbonamento** con il pulsante **Paga con carta**: il numero della carta si scrive sulla pagina di Stripe, mai sul tuo server. A ogni addebito riuscito Stripe avvisa il server e la data «Pagato fino al» si sposta da sola. Se il cliente disdice, resta attivo fino all'ultimo giorno pagato e poi gli agenti vanno in pausa. Tutto questo è provato solo con uno Stripe finto, non con servizi veri.
 
 Cosa succede da solo, dopo:
 
@@ -151,7 +154,7 @@ Cosa succede da solo, dopo:
 - **Giorni di tolleranza** (gruppo Pagamenti, da 0 a 30): per quanti giorni dopo la scadenza gli agenti lavorano ancora. Consiglio 3–5, così un addebito riprovato non ferma nessuno. Vale anche per chi paga con bonifico.
 - **Email prima della scadenza**: sette giorni prima parte un'email agli amministratori delle aziende che non si rinnovano da sole (bonifico, prova gratuita, disdetta). Serve la posta configurata.
 
-Prima di usare le chiavi vere fai un giro con quelle di prova (`sk_test_...`) e la carta di prova 4242 4242 4242 4242: è l'unica verifica che qui non ho potuto fare io.
+Prima di usare le chiavi vere fai un giro con quelle di prova (`sk_test_...`) e la carta di prova 4242 4242 4242 4242: è una delle verifiche che qui non ho potuto fare (vedi «Cosa non è ancora fatto»).
 
 ### Prezzi
 
@@ -160,7 +163,7 @@ Nel pannello, gruppo **Prezzi**, scrivi in euro al mese:
 - il prezzo di **Start**, **Business** e **Completo**;
 - quanto costa **in più ogni agente acceso** (0 se vuoi che conti solo il pacchetto).
 
-Il cliente paga il pacchetto più gli agenti che tiene accesi: se ne accende o ne spegne uno, il prezzo dell'abbonamento cambia da solo su Stripe e la differenza finisce nella fattura successiva. I prezzi compaiono anche sul sito. Con i prezzi scritti qui **non serve creare prodotti e prezzi su Stripe** (i passi 1 e 4 qui sopra, per la parte dei prezzi, si saltano): bastano la chiave segreta e il webhook. Se lasci tutto a 0 valgono, come prima, gli ID dei prezzi creati a mano su Stripe.
+Il cliente paga il pacchetto più gli agenti che tiene accesi: se ne accende o ne spegne uno, il prezzo dell'abbonamento cambia da solo su Stripe e la differenza finisce nella fattura successiva (non provato con servizi veri). I prezzi compaiono anche sul sito. Con i prezzi scritti qui **non serve creare prodotti e prezzi su Stripe** (i passi 1 e 4 qui sopra, per la parte dei prezzi, si saltano): bastano la chiave segreta e il webhook. Se lasci tutto a 0 valgono, come prima, gli ID dei prezzi creati a mano su Stripe.
 
 ### Crediti
 
@@ -171,13 +174,13 @@ Nel pannello, gruppo **Crediti**, decidi tutto tu:
 3. **Crediti inclusi ogni mese** in Start, Business e Completo. Si ricaricano il primo del mese; quelli non usati non si sommano.
 4. **Ricarica**: quanti crediti contiene e l'ID del suo prezzo su Stripe (un prezzo a **pagamento singolo**, non ricorrente). Se lasci 0 le ricariche non si vendono.
 
-Il cliente vede tutto nella scheda **Crediti**: quanti ne ha, quando si ricaricano, quanto costa ogni modello, e compra le ricariche con la carta. Tu, nella scheda di ogni azienda, vedi i suoi crediti e puoi aggiungerne o toglierne. Chi usa una propria chiave del modello non consuma crediti.
+Il cliente vede tutto nella scheda **Crediti**: quanti ne ha, quando si ricaricano, quanto costa ogni modello, e compra le ricariche con la carta (non provato con servizi veri). Tu, nella scheda di ogni azienda, vedi i suoi crediti e puoi aggiungerne o toglierne. Chi usa una propria chiave del modello non consuma crediti.
 
 ### Launcher già pronto (exe e dmg)
 
 Oltre alla versione che chiede Python, c'è il launcher già pronto: `Alvea-Launcher.exe` per Windows e `Alvea-Launcher.dmg` per i Mac con processore Apple. Si scaricano da `https://github.com/cipherdesk007-max/project-X/releases/tag/launcher` e vengono ricostruiti e riprovati da soli a ogni modifica del launcher.
 
-Per usarli, accanto al programma va messo il file `server.json` che sta nel pacchetto scaricato dal tuo server (pulsante «Scarica il launcher»): contiene l'indirizzo del server e la chiave che controlla i pacchetti.
+Per usarli basta aprirli e scrivere nella finestra l'indirizzo del tuo Alvea (per esempio `app.tuodominio.it`): la chiave che controlla i pacchetti la prendono dal tuo server. Se accanto al programma metti il file `server.json` del pacchetto scaricato dal tuo server (pulsante «Scarica il launcher»), l'indirizzo è già scritto.
 
 Non sono firmati, per scelta: funzionano lo stesso, ma alla prima apertura il cliente deve dare una conferma. Il sito lo spiega sotto i pulsanti di download.
 
@@ -200,7 +203,7 @@ Chi paga con bonifico continua come prima: scrivi a mano **«Pagato fino al»** 
 
 ## 9. Copie di sicurezza
 
-L'installazione le programma da sola: **ogni notte verso le 3:30** una copia di database, file dei clienti e impostazioni va in `/var/backups/alvea`, e restano le ultime 14. Se a quell'ora il server era spento, parte alla prima accensione.
+L'installazione le programma da sola: **ogni notte verso le 3:30** una copia di database, file dei clienti e impostazioni va in `/var/backups/alvea`, e ognuna resta circa 15 giorni. Se a quell'ora il server era spento, parte alla prima accensione.
 
 ```sh
 systemctl list-timers alvea-backup.timer      # quando parte la prossima
@@ -229,7 +232,7 @@ sudo -u alvea python3 manage.py esporta-azienda "Nome Azienda" /tmp/nome-azienda
 sudo -u alvea python3 manage.py cancella-azienda "Nome Azienda" --conferma "Nome Azienda" --copia /tmp/nome-azienda.zip
 ```
 
-L'archivio contiene un file per tabella e i file caricati, senza password né chiavi dei collegamenti. La cancellazione toglie tutto: righe in ogni tabella, accessi aperti, file. Chiede il nome esatto, si rifiuta se c'è ancora un abbonamento con carta attivo (va disdetto prima su Stripe) e alla fine controlla che non sia rimasto niente. Le copie di sicurezza delle ultime notti contengono ancora quei dati: spariscono da sole entro 14 giorni. Questi due comandi esistono solo sul server, di proposito: nel pannello non c'è un pulsante per portare via o distruggere un'azienda.
+L'archivio contiene un file per tabella e i file caricati, senza password né chiavi dei collegamenti. La cancellazione toglie tutto: righe in ogni tabella, accessi aperti, file. Chiede il nome esatto, si rifiuta se c'è ancora un abbonamento con carta attivo (va disdetto prima su Stripe) e alla fine controlla che non sia rimasto niente. Le copie di sicurezza delle ultime notti contengono ancora quei dati: spariscono da sole entro 16 giorni. Questi due comandi esistono solo sul server, di proposito: nel pannello non c'è un pulsante per portare via o distruggere un'azienda.
 
 ## 10. Sicurezza del server
 
@@ -237,9 +240,9 @@ Quello che l'installazione fa da sola:
 
 - Alvea gira come utente senza privilegi (`alvea`), chiuso da systemd in un recinto: non vede le cartelle personali, non scrive fuori da `data/` e `storage/`, non ha accesso a dispositivi e impostazioni del sistema. `systemd-analyze security alvea` ne dà il punteggio.
 - Il programma ascolta solo in locale: da Internet si entra soltanto da Caddy, in HTTPS, e il browser viene istruito a non usare mai HTTP.
-- Gli aggiornamenti di sicurezza del sistema si installano da soli ogni notte.
+- Gli aggiornamenti di sicurezza del sistema si installano da soli ogni giorno.
 - Chiavi e password scritte dal pannello sono cifrate nel database; il file `.env` e le copie di sicurezza li legge solo `alvea`.
-- Troppi tentativi di accesso sbagliati fermano per qualche minuto quell'indirizzo, senza chiudere fuori il vero proprietario.
+- Troppi tentativi di accesso sbagliati fermano per qualche minuto chi li fa. Il vero proprietario resta fuori solo se qualcuno, da più indirizzi, sbaglia la sua password 50 volte in 15 minuti.
 
 Quello che devi fare tu, perché lo script non può deciderlo al posto tuo:
 
@@ -260,7 +263,7 @@ Le prove automatiche attaccano il sistema a ogni modifica (`tests/test_v16.py`):
 cd /opt/alvea && sudo bash deploy/aggiorna.sh
 ```
 
-Fa una copia di sicurezza, scarica l'ultima versione da GitHub, firma i pacchetti (se la chiave è su questo server; altrimenti ti ricorda di firmarli dal computer che la tiene), riavvia e fa il collaudo. Se il collaudo non passa ti scrive il comando per tornare alla versione di prima.
+Fa una copia di sicurezza, scarica l'ultima versione da GitHub, firma i pacchetti (se la chiave è su questo server; altrimenti ti ricorda di firmarli dal computer che la tiene: leggi però l'attenzione al punto 4), riavvia e fa il collaudo. Se il collaudo non passa ti scrive il comando per tornare alla versione di prima.
 
 Il database si aggiorna da solo all'avvio. `.env`, `data/` e `storage/` non sono nel repository e non vengono toccati.
 
@@ -280,5 +283,5 @@ python3 -m server             # poi apri http://127.0.0.1:8787
 - Collegamento locale per Ascolto, Voce, WhatsApp e Ricerca sul computer del cliente: il launcher li verifica soltanto.
 - Inglese da far rileggere a una persona madrelingua; le pagine legali in inglese sono una traduzione di cortesia (fa fede l'italiano).
 - Fatture: Stripe incassa e manda la ricevuta, ma la fattura elettronica italiana (SDI) la fai ancora tu o il commercialista.
-- Prove con servizi veri: fin qui modelli, Google, posta, Telegram, WhatsApp, Shopify, Facebook e Instagram sono stati provati solo con servizi finti.
+- Prove con servizi veri: fin qui modelli, Google, posta, Telegram, Stripe, Facebook e Instagram sono stati provati solo con servizi finti; WhatsApp e Shopify nemmeno con quelli (per WhatsApp è provata solo la richiesta di approvazione).
 - LinkedIn: l'agente prepara le bozze, non pubblica.
