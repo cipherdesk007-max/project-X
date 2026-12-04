@@ -180,7 +180,7 @@ def production_report():
     out, url = [], config.get("SFB_PUBLIC_URL", "")
     def add(ok, good, bad, block=True):
         out.append(("OK", good) if ok else ("DA FARE" if block else "CONSIGLIO", bad))
-    plain, unpriced, registered = {}, [], False  # dal registro dei modelli e dai segreti salvati nel database
+    plain, unpriced, registered, media_routes = {}, [], False, False  # dal registro dei modelli e dai segreti salvati nel database
     if config.db_path().is_file():
         import sqlite3
         from server import connectors, db, gateway, registry
@@ -188,7 +188,10 @@ def production_report():
         try:
             plain = registry.plaintext_secrets(con)
             unpriced = registry.missing_prices(con)
-            registered = any(gateway.route_ready(r) for r in registry.all_rows(con) if not r["builtin"])
+            rows = registry.all_rows(con)
+            # «un modello configurato» vuol dire uno che scrive: un fornitore di voce o di immagini non fa rispondere gli agenti
+            registered = any(gateway.route_ready(r) for r in rows if not r["builtin"] and r["kind"] in registry.TEXT_KINDS)
+            media_routes = any(r["kind"] in registry.MEDIA_KINDS and r["status"] != "prova" for r in rows)
         except sqlite3.Error:
             pass  # database di una versione precedente
         con.close()
@@ -203,6 +206,9 @@ def production_report():
     add(not connectors.plaintext_escape(), "La scappatoia delle prove per salvare segreti in chiaro è spenta.",
         "SFB_ALLOW_PLAINTEXT_TOKENS=1 è acceso: è la scappatoia delle prove per salvare chiavi e accessi senza cifratura. In produzione va spenta sul server, "
         "togliendo quella riga dal file .env (di proposito non si cambia dal pannello).")
+    add(config.get("SFB_ALLOW_LOCAL_MEDIA_URLS") != "1", "La scappatoia delle prove per scaricare immagini e video da indirizzi interni è spenta.",
+        "SFB_ALLOW_LOCAL_MEDIA_URLS=1 è acceso: è la scappatoia delle prove per scaricare i risultati dei fornitori in http e dalla rete interna. "
+        "Vale solo in demo, ma in produzione va spenta sul server, togliendo quella riga dal file .env (di proposito non si cambia dal pannello).")
     add(not sum(plain.values()), "Nessun segreto salvato in chiaro nel database.",
         "Segreti salvati in chiaro nel database: %d nel registro dei fornitori, %d nelle impostazioni della piattaforma, %d nei collegamenti delle aziende. "
         "Con la cifratura attiva vanno riscritti: dal pannello del gestore, o dalle aziende nella scheda Collegamenti." % (plain.get("registro", 0), plain.get("impostazioni", 0), plain.get("collegamenti", 0)))
@@ -215,6 +221,10 @@ def production_report():
         "La chiave privata di firma è su questo server (%s): spostala su un altro computer e firma da lì con --chiave." % local.key_path())
     add(config.db_path().is_file(), "Database presente.", "Database assente: esegui «python3 manage.py init».")
     add(local.cloud_video_ready(), "FFmpeg presente: il montaggio video sui server è attivo.", "FFmpeg assente: il Video Editor funzionerà solo sui computer dei clienti.", block=False)
+    if media_routes:
+        add(bool(shutil.which("ffmpeg") and shutil.which("ffprobe")), "FFmpeg e FFprobe presenti: i video si trascrivono e la durata di audio e clip si misura.",
+            "Ci sono fornitori di voce, trascrizione, immagini o video, ma mancano FFmpeg o FFprobe: i video non si trascrivono, e il costo a secondi o "
+            "a minuti di audio e clip resta vuoto quando la durata non si legge dal file.", block=False)
     add(bool(config.get("SFB_SMTP_HOST")), "Posta di servizio configurata: chi si registra conferma l'email.", "Senza la posta di servizio (pannello del gestore, Impostazioni, gruppo «Posta») chi si registra non conferma l'email e non c'è il recupero della password.", block=False)
     stripe = [k for k in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET") if not config.get(k)]
     from server import legal, pricing, site

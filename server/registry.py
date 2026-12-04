@@ -1,7 +1,8 @@
 """Registro dei modelli: per ogni alias, i fornitori che lo servono e l'ordine in cui si provano. Lo cambia solo il gestore, dal pannello.
 
-Un alias è il nome di un ruolo: «claude», «kimi», «chatgpt», «locale» (i quattro modelli che le aziende scelgono nella chat) oppure uno
-scritto dal gestore, come «chat-standard». L'applicazione chiama sempre un alias, mai un fornitore: chi risponde lo decide il registro.
+Un alias è il nome di un ruolo: «claude», «kimi», «chatgpt», «locale» (i quattro modelli che le aziende scelgono nella chat), uno dei
+quattro dei lavori media che gli agenti chiamano («voce», «trascrizione», «immagini», «video»: MEDIA_ROLES) oppure uno scritto dal
+gestore, come «chat-standard». L'applicazione chiama sempre un alias, mai un fornitore: chi risponde lo decide il registro.
 Ogni riga della tabella `model_routes` è un fornitore di un alias: tipo di API (adattatore), tipo di lavoro (testo, visione, immagine,
 video, voce, trascrizione), indirizzo, nome del modello presso il fornitore, chiave, unità di costo e prezzo, stato, posizione.
 
@@ -48,11 +49,29 @@ KINDS = {
     "trascrizione": {"label": "Trascrizione"},
 }
 TEXT_KINDS = ("testo", "visione")   # testo e visione possono servire lo stesso alias; gli altri tipi stanno da soli
-# Tipi di API. Per aggiungere voce, trascrizione, immagini e video (anche lavori asincroni) basta una voce qui e la sua funzione in
-# gateway.CALLS: il registro non cambia. In questa versione ci sono solo gli adattatori di testo e visione.
+MEDIA_KINDS = ("immagine", "video", "voce", "trascrizione")
+# Tipi di API. Per aggiungerne uno basta una voce qui e la sua funzione: gateway.CALLS per testo e visione, mediacalls.ADAPTERS per voce,
+# trascrizione, immagini e video (anche a lavori asincroni). Il registro non cambia.
 ADAPTERS = {
     "anthropic": {"label": "Messages di Anthropic (Claude)", "kinds": ("testo", "visione")},
     "openai": {"label": "Chat Completions (Kimi, ChatGPT, Ollama e servizi compatibili)", "kinds": ("testo", "visione")},
+    "openai-voce": {"label": "Voce compatibile OpenAI (/audio/speech: OpenAI, Kokoro e servizi compatibili)", "kinds": ("voce",)},
+    "elevenlabs": {"label": "Voce di ElevenLabs (text-to-speech)", "kinds": ("voce",)},
+    "openai-trascrizione": {"label": "Trascrizione compatibile OpenAI (/audio/transcriptions: OpenAI, faster-whisper e servizi compatibili)",
+                            "kinds": ("trascrizione",)},
+    "openai-immagini": {"label": "Immagini compatibili OpenAI (/images/generations)", "kinds": ("immagine",)},
+    "replicate": {"label": "Replicate (previsioni a lavori asincroni)", "kinds": ("immagine", "video")},
+    "fal": {"label": "fal (coda di lavori asincroni)", "kinds": ("immagine", "video")},
+}
+# Gli alias che gli agenti chiamano per i lavori media, con il tipo che devono avere. Il registro non li crea da solo (niente fornitori né
+# prezzi inventati): finché il gestore non ne aggiunge uno, il pannello li mostra vuoti, con l'avviso di chi li aspetta.
+MEDIA_ROLES = {"voce": "voce", "trascrizione": "trascrizione", "immagini": "immagine", "video": "video"}
+# Come si scrive il nome del modello per i tipi di API che ne vogliono uno preciso: (espressione, messaggio se non torna).
+MODEL_FORMS = {
+    "replicate": (re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(:[0-9a-f]{64})?|[0-9a-f]{64}"), "replicate"),
+    "fal": (re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*"), "fal"),
+    "elevenlabs": (re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9_-]{1,64}"), "elevenlabs"),
+    "openai-voce": (re.compile(r"[A-Za-z0-9._:/-]+(@[A-Za-z0-9_+.-]{1,64})?"), "openai-voce"),
 }
 UNITS = {
     "token": {"label": "milione di token"},
@@ -78,6 +97,10 @@ NOTES = {
     "prova": {"warning": "In prova: le aziende non lo usano finché non lo metti «Attivo»."},
     "dismissione": {"warning": "In dismissione: risponde solo se i fornitori attivi non rispondono."},
     "nessuno": {"warning": "Nessun fornitore di questo alias serve le aziende: le richieste avranno un errore."},
+    "voce": {"warning": "Nessun fornitore: questo alias lo chiama l'Agente Voce per trasformare un testo in audio. Aggiungine uno qui sotto, con alias «voce» e tipo «Voce»."},
+    "trascrizione": {"warning": "Nessun fornitore: questo alias lo chiama l'Agente Ascolto per trascrivere audio e video. Aggiungine uno qui sotto, con alias «trascrizione» e tipo «Trascrizione»."},
+    "immagini": {"warning": "Nessun fornitore: questo alias lo chiama il Video Editor per creare immagini. Aggiungine uno qui sotto, con alias «immagini» e tipo «Immagini»."},
+    "video": {"warning": "Nessun fornitore: questo alias lo chiama il Video Editor per creare clip. Aggiungine uno qui sotto, con alias «video» e tipo «Video»."},
 }
 FIELDS = ("alias", "provider", "adapter", "kind", "base_url", "model", "key", "clear_key", "unit", "price", "price_out", "status", "position")
 BUILTIN_FIXED = ("alias", "adapter", "base_url", "model", "key", "clear_key")  # dei quattro di sempre questi vengono dalle Impostazioni
@@ -281,6 +304,16 @@ def _clean(con, body, row=None):
         model = get("model")
         if not MODEL_RE.fullmatch(model):
             raise ApiError(400, "Scrivi il nome del modello come lo chiama il fornitore (lettere, cifre e . _ : / @ + -).")
+        form = MODEL_FORMS.get(adapter)
+        if form and (not form[0].fullmatch(model) or any(part in (".", "..") for part in re.split(r"[/:@]", model))):  # va nel percorso dell'indirizzo
+            if adapter == "replicate":
+                raise ApiError(400, "Per Replicate il nome del modello è proprietario/nome (per esempio black-forest-labs/flux-schnell), "
+                                    "con «:versione» in fondo se vuoi una versione precisa.")
+            if adapter == "fal":
+                raise ApiError(400, "Per fal il nome del modello è il suo percorso, per esempio fal-ai/flux/schnell.")
+            if adapter == "elevenlabs":
+                raise ApiError(400, "Per ElevenLabs scrivi il modello e, dopo una @, l'ID della voce (per esempio eleven_multilingual_v2@ID-della-voce).")
+            raise ApiError(400, "Per la voce scrivi il modello e, se vuoi, dopo una @ la voce (per esempio tts-1@alloy oppure kokoro@af_bella).")
         out["model"] = model
     unit = get("unit", KIND_UNITS[kind][0])
     if unit not in KIND_UNITS[kind]:
@@ -452,6 +485,9 @@ def view(con):
         mine = [r for r in rows if r["alias"] == alias]
         aliases.append({"alias": alias, "chat_name": names.get(alias, ""), "kind": mine[0]["kind"], "builtin": alias in BUILTINS,
                         "notes": [] if serving(mine) else [dict(NOTES["nessuno"], code="nessuno")]})
+    for alias, kind in MEDIA_ROLES.items():  # gli alias che gli agenti aspettano e che nessun fornitore serve ancora: posti vuoti, segnalati
+        if not any(r["alias"] == alias for r in rows):
+            aliases.append({"alias": alias, "chat_name": "", "kind": kind, "builtin": False, "notes": [dict(NOTES[alias], code="ruolo")]})
     recent = db.rows(con.execute(
         "SELECT c.created_at, c.alias, c.provider, c.outcome, c.fallback, c.error, c.purpose, t.name AS company FROM model_calls c "
         "LEFT JOIN tenants t ON t.id=c.tenant_id WHERE c.fallback<>'[]' OR c.outcome<>'ok' ORDER BY c.id DESC LIMIT 20"))

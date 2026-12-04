@@ -133,9 +133,9 @@ Gli agenti non chiamano mai un fornitore preciso: chiamano un **alias**, cioè i
 Per aggiungere un fornitore, nel riquadro **Aggiungi un fornitore**:
 
 1. **Alias**: `claude` (o `kimi`, `chatgpt`) per dare a quel modello un fornitore in più, per esempio di riserva; oppure un nome nuovo, come `chat-standard`, per un ruolo nuovo. All'alias `locale` non si aggiungono fornitori: è il modello sul computer dell'azienda o accanto al server, e non entra nel tetto di consumo.
-2. **Tipo di API**: «Messages di Anthropic» per i servizi di Anthropic; «Chat Completions» per Kimi, ChatGPT, Ollama e i servizi compatibili.
+2. **Tipo di API**: «Messages di Anthropic» per i servizi di Anthropic; «Chat Completions» per Kimi, ChatGPT, Ollama e i servizi compatibili. Per voce, trascrizione, immagini e video ci sono i tipi del paragrafo «Voce, trascrizione, immagini e video», qui sotto.
 3. **Nome del fornitore**: un nome che vedi solo tu, per riconoscerlo nel registro.
-4. **Tipo**: «Testo», oppure «Testo e immagini (visione)» se il modello legge anche le immagini. Immagini, video, voce e trascrizione si vedono nell'elenco ma non si possono ancora scegliere: i loro collegamenti arrivano con un prossimo aggiornamento.
+4. **Tipo**: «Testo», oppure «Testo e immagini (visione)» se il modello legge anche le immagini. Per voce, trascrizione, immagini e video, vedi il paragrafo qui sotto.
 5. **Indirizzo**, **nome del modello** (come lo chiama il fornitore, copiato dal suo sito) e **chiave**. L'indirizzo deve iniziare con `https://`; `http://` va bene solo per un servizio nella tua rete, come Ollama. La chiave si salva cifrata e non viene più mostrata: vedi solo «impostata». Senza la chiave di cifratura del server il registro non la salva (fa eccezione la demo con la scappatoia delle prove, e quella chiave fuori dalla demo non vale).
 6. **Prezzo per unità**, in euro: per i testi l'unità è un milione di token, e i token in uscita possono avere un prezzo a parte. Se non lo sai lascialo vuoto: il registro nasce senza prezzi, e finché manca il costo stimato delle chiamate resta vuoto e il pannello scrive «prezzo mancante».
 7. Un fornitore nuovo nasce **«in prova»**: le aziende non lo usano. Nella Console premi **Prova dei modelli**: se risponde bene, torna al registro, premi **Modifica**, mettilo **«Attivo»** e scegli la **posizione** (1 = il primo che si prova; chi c'era scala di un posto).
@@ -145,6 +145,40 @@ Quando un fornitore non risponde si passa al successivo dello stesso alias solo 
 I quattro fornitori di sempre restano legati al gruppo «Modelli» delle Impostazioni: chiave, indirizzo e nome del modello si cambiano lì, come prima. Dal registro ne cambi nome, tipo, unità, prezzi, stato e posizione; non si tolgono. «In dismissione» vuol dire che un fornitore risponde solo se quelli attivi non rispondono.
 
 Attenzione alla demo: con `SFB_DEMO=1` i quattro di sempre rispondono con il modello finto, ma un fornitore aggiunto dal registro risponde davvero, dal suo indirizzo e con la sua chiave. In demo non mettere chiavi vere.
+
+### Voce, trascrizione, immagini e video
+
+Tre agenti usano un fornitore media, sempre attraverso un alias del registro. Tutto questo è provato solo con fornitori finti, non con servizi veri.
+
+| Alias | Tipo | Lo chiama | Per fare |
+|---|---|---|---|
+| `voce` | Voce | Agente Voce | trasformare un copione in audio, che va nell'Archivio Media |
+| `trascrizione` | Trascrizione | Agente Ascolto | trascrivere un audio o un video dell'Archivio Media; il testo va nel verbale |
+| `immagini` | Immagini | Video Editor | creare un'immagine da una descrizione |
+| `video` | Video | Video Editor | creare una clip da una descrizione |
+
+Finché un alias non ha un fornitore, il registro lo mostra vuoto, con un avviso che dice chi lo aspetta, e l'agente risponde che manca. Per aggiungerne uno usa il riquadro **Aggiungi un fornitore**, come per i testi: scrivi l'alias della tabella, scegli il **Tipo** e uno di questi **Tipi di API**:
+
+- **Voce compatibile OpenAI**: OpenAI (indirizzo `https://api.openai.com/v1`) oppure un motore di voce sul tuo server che parla la stessa lingua, come Kokoro-FastAPI (indirizzo `http://127.0.0.1:8880/v1`, senza chiave). Nel nome del modello scrivi anche la voce, dopo una @: per esempio `tts-1@alloy` oppure `kokoro@af_bella`. Attenzione: OpenAI ha annunciato lo spegnimento dei suoi modelli di voce per il 6 gennaio 2027.
+- **Voce di ElevenLabs**: indirizzo `https://api.elevenlabs.io`; nel nome del modello scrivi il modello e, dopo una @, l'ID della voce (lo copi dalla pagina della voce su ElevenLabs): per esempio `eleven_multilingual_v2@` seguito dall'ID.
+- **Trascrizione compatibile OpenAI**: OpenAI (indirizzo `https://api.openai.com/v1`, modello `whisper-1` oppure `gpt-4o-transcribe`) oppure un server faster-whisper compatibile con OpenAI sul tuo server. Un audio fino a 25 MB parte così com'è; da un video, o da un audio più grande, FFmpeg estrae prima l'audio.
+- **Immagini compatibili OpenAI**: indirizzo `https://api.openai.com/v1` e il modello (per esempio `gpt-image-1.5`).
+- **Replicate**, per immagini o video: indirizzo `https://api.replicate.com/v1`; il nome del modello è `proprietario/nome`, per esempio `black-forest-labs/flux-schnell`.
+- **fal**, per immagini o video: indirizzo `https://queue.fal.run`; il nome del modello è il suo percorso, per esempio `fal-ai/flux/schnell` per le immagini o `fal-ai/kling-video/v2.6/pro/text-to-video` per i video.
+
+**Unità e prezzo.** Per la voce l'unità è «1.000 caratteri» (oppure «secondo» di audio prodotto), per la trascrizione «minuto» di audio, per le immagini «immagine», per i video «secondo» di clip prodotta; per tutti va bene anche «richiesta». Il prezzo lo copi dal listino del fornitore, in euro: il registro nasce senza prezzi, e senza prezzo il costo stimato resta vuoto.
+
+**Come provarlo.** La Prova dei modelli della Console prova solo testo e visione. Un fornitore media lo provi mettendolo «Attivo» ed entrando con un'azienda di prova (per esempio una di quelle create da `python3 manage.py demo`): chiedi all'Agente Voce di leggere un copione, all'Agente Ascolto di trascrivere un file dell'Archivio Media, al Video Editor di creare un'immagine. Immagini e clip non arrivano subito: sono lavori che il server segue da solo, e quando il file è nell'Archivio Media l'azienda trova un avviso nelle **Novità**; lo stesso se il lavoro non riesce.
+
+**Se un fornitore non risponde.** Voce, trascrizione e immagini non passano al fornitore successivo: la richiesta si ferma con il suo errore. I video sì, ma solo se il primo rifiuta il lavoro per un guasto suo: l'azienda lo legge nelle Novità e tu lo vedi in fondo al registro, in **Ultimi cambi di fornitore ed errori**. Se non si sa se il fornitore abbia preso il lavoro (la connessione è caduta a metà), non si cambia e non si rimanda: si rischierebbe di pagarlo due volte.
+
+**Cosa entra nell'archivio.** Ogni file che arriva da un fornitore si controlla dai primi byte: un'immagine deve essere davvero un'immagine, un video un video, un audio un audio, entro la dimensione massima dei caricamenti; se non torna, non entra. I file si scaricano solo da indirizzi `https` pubblici, mai dalla rete interna, e la chiave del fornitore non va mai a quegli indirizzi.
+
+### Tetto di spesa in euro
+
+Nella scheda di ogni azienda, accanto al **Tetto mensile di token**, c'è il **Tetto mensile di spesa in euro**. È spento finché lo lasci vuoto. Se scrivi un importo (per esempio `50` oppure `12,50`) e premi **Salva tetto in euro**, il server somma il costo stimato di tutte le chiamate del mese di quell'azienda, testo, voce, trascrizioni, immagini e video, e quando arriva al tetto gli agenti si fermano fino al mese successivo (il modello «Locale» resta disponibile, perché non costa). All'80% l'azienda trova un avviso nelle Novità. Sotto il campo vedi la spesa stimata del mese.
+
+Il costo stimato viene dai prezzi del Registro dei modelli: per questo, con il tetto acceso, un fornitore **senza prezzo** non serve quell'azienda (la sua spesa non si potrebbe contare). Prima di accendere il tetto scrivi i prezzi di tutti i fornitori che quell'azienda usa, anche dei quattro di sempre: il pannello elenca, sopra le schede delle aziende, i fornitori senza prezzo. Il tetto in euro conta i costi a lavoro finito: due o tre immagini o clip partite insieme possono superarlo di poco.
 
 ### Facebook e Instagram
 
@@ -303,6 +337,6 @@ python3 -m server             # poi apri http://127.0.0.1:8787
 - Collegamento locale per Ascolto, Voce, WhatsApp e Ricerca sul computer del cliente: il launcher li verifica soltanto.
 - Inglese da far rileggere a una persona madrelingua; le pagine legali in inglese sono una traduzione di cortesia (fa fede l'italiano).
 - Fatture: Stripe incassa e manda la ricevuta, ma la fattura elettronica italiana (SDI) la fai ancora tu o il commercialista.
-- Prove con servizi veri: fin qui modelli, Google, posta, Telegram, Stripe, Facebook e Instagram sono stati provati solo con servizi finti; WhatsApp e Shopify nemmeno con quelli (per WhatsApp è provata solo la richiesta di approvazione).
-- Registro dei modelli: immagini, video, voce e trascrizione hanno già il loro posto, ma non ancora i collegamenti ai fornitori; il tetto di spesa in euro per azienda non c'è ancora (resta il tetto in token); i prezzi si scrivono a mano, in euro.
+- Prove con servizi veri: fin qui modelli, voce, trascrizione, immagini, video, Google, posta, Telegram, Stripe, Facebook e Instagram sono stati provati solo con servizi finti; WhatsApp e Shopify nemmeno con quelli (per WhatsApp è provata solo la richiesta di approvazione).
+- Registro dei modelli: i prezzi si scrivono a mano, in euro. La Prova dei modelli della Console non prova voce, trascrizione, immagini e video (per i loro fornitori scrive un errore che lo spiega): si provano dagli agenti. Con i crediti accesi, voce, trascrizione, immagini e video non scalano crediti (vedi LEGGIMI, «Novità: voce, trascrizione, immagini e video»).
 - LinkedIn: l'agente prepara le bozze, non pubblica.

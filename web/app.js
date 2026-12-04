@@ -1394,6 +1394,10 @@
             el("div", { class: "field" }, el("label", { for: "cap_" + t.id, text: "Tetto mensile di token (0 = nessuno)" }), el("div", { class: "inline" },
               el("input", { id: "cap_" + t.id, type: "number", min: "0", step: "100000", value: String(t.monthly_token_cap || 0) }),
               el("button", { class: "btn small", type: "button", text: "Salva tetto", onclick: post(function () { return { monthly_token_cap: Math.max(0, Math.round(Number(val("cap_" + t.id)) || 0)) }; }) }))),
+            el("div", { class: "field" }, el("label", { for: "eur_" + t.id, text: "Tetto mensile di spesa in euro (vuoto = nessuno)" }), el("div", { class: "inline" },
+              el("input", { id: "eur_" + t.id, type: "text", inputmode: "decimal", maxlength: "12", placeholder: "es. 50", value: t.monthly_euro_cap || "" }),
+              el("button", { class: "btn small", type: "button", text: "Salva tetto in euro", onclick: post(function () { return { monthly_euro_cap: val("eur_" + t.id) }; }) })),
+              el("small", { class: "plain", text: "Spesa stimata questo mese: € " + t.euro_month })),
             el("div", { class: "field" }, el("label", { for: "paid_" + t.id, text: "Pagato fino al (vuoto = nessuna scadenza)" }), el("div", { class: "inline" },
               el("input", { id: "paid_" + t.id, type: "date", value: t.paid_until || "" }),
               el("button", { class: "btn small", type: "button", text: "Salva scadenza", onclick: post(function () { return { paid_until: val("paid_" + t.id) }; }) })))),
@@ -1419,6 +1423,8 @@
       append(body, [
         el("div", { class: "panel" }, el("h2", { text: "Aziende" }),
           el("p", { text: "Il pacchetto è il tetto massimo: dentro quel tetto ogni azienda accende gli agenti che vuole. Le aziende registrate da sole usano le proprie chiavi dei modelli, finché non concedi le tue." }),
+          el("p", { class: "empty", text: "Il tetto di spesa in euro conta il costo stimato di testo, voce, trascrizioni, immagini e video dai prezzi del Registro dei modelli. Con il tetto acceso, un fornitore senza prezzo non serve quell'azienda (il modello Locale sì, perché non costa)." }),
+          out.unpriced.length ? el("p", { class: "error", text: "Fornitori senza prezzo: " + out.unpriced.join(", ") + "." }) : null,
           rows.length ? rows : el("p", { class: "empty", text: "Nessuna azienda. Creane una qui sotto." }), err),
         el("div", { class: "panel" }, el("h2", { text: "Nuova azienda" }),
           el("p", { text: "Crea l'azienda e il suo primo amministratore. Comunicagli email e password iniziale: potrà cambiarla un altro amministratore." }), form)]);
@@ -1519,7 +1525,7 @@
           m.missing_prices ? el("p", { class: "empty", text: "Fornitori senza prezzo: " + m.missing_prices + ". Il costo stimato delle loro chiamate resta vuoto finché non scrivi il prezzo." }) : null,
           groups),
         el("div", { class: "panel", id: "modelForm" }, el("h2", { text: editing ? "Modifica il fornitore" : "Aggiungi un fornitore" }),
-          el("p", { class: "empty", text: "Un fornitore nuovo nasce «in prova»: lo usa solo la Prova dei modelli (Console). Quando risponde bene, mettilo «Attivo». Immagini, video, voce e trascrizione hanno già il loro posto nel registro: i loro adattatori arrivano con un prossimo aggiornamento." }),
+          el("p", { class: "empty", text: "Un fornitore nuovo nasce «in prova»: lo usa solo la Prova dei modelli (Console). Quando risponde bene, mettilo «Attivo». Voce, trascrizione, immagini e video la Prova dei modelli non li prova: si provano dagli agenti Voce, Ascolto e Video Editor, con il fornitore «Attivo»." }),
           form),
         el("div", { class: "panel" }, el("h2", { text: "Ultimi cambi di fornitore ed errori" }), recent)]);
     }

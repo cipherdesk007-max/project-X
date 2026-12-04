@@ -478,9 +478,9 @@
     2,
     2
    ],
-   "does": "Da una trascrizione incollata ricava decisioni e cose da fare.",
-   "acts": "Salva i verbali come bozze",
-   "ext": "La trascrizione automatica dell'audio non è ancora collegata",
+   "does": "Trascrive audio e video dell'Archivio Media, o parte da una trascrizione incollata, e ne ricava decisioni e cose da fare.",
+   "acts": "Salva trascrizioni e verbali come bozze",
+   "ext": "Trascrizione: il fornitore che il gestore sceglie nel registro dei modelli",
    "station": "audio",
    "run": {
     "cloud": true,
@@ -662,9 +662,9 @@
     4,
     2
    ],
-   "does": "Prepara copioni per le telefonate.",
-   "acts": "Solo bozze",
-   "ext": "Le chiamate vere non sono ancora collegate",
+   "does": "Prepara copioni per le telefonate e, se lo chiedi, li trasforma in audio con una voce sintetica.",
+   "acts": "Salva i copioni come bozze e l'audio nell'Archivio Media",
+   "ext": "Voce sintetica dal fornitore scelto dal gestore; le telefonate vere non sono ancora collegate",
    "station": "audio",
    "run": {
     "cloud": true,
@@ -858,9 +858,9 @@
     5
    ],
    "station": "montaggio",
-   "does": "Monta clip, immagini e musica dell'Archivio Media in un video pronto da pubblicare.",
-   "acts": "Crea il video nell'Archivio Media, senza pubblicarlo",
-   "ext": "FFmpeg: sul computer dell'azienda oppure sui nostri server",
+   "does": "Monta clip, immagini e musica dell'Archivio Media in un video pronto da pubblicare; se lo chiedi crea immagini e clip nuove.",
+   "acts": "Crea video, immagini e clip nell'Archivio Media, senza pubblicarli",
+   "ext": "FFmpeg sul computer dell'azienda o sui nostri server; immagini e clip dal fornitore scelto dal gestore",
    "run": {
     "cloud": true,
     "local": {

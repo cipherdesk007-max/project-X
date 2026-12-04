@@ -13,8 +13,8 @@ import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import (agents, audit, auth, billing, catalog, config, connectors, console, credits, db, fake_llm, google, i18n, legal, llm, local, media, memory, news, office, ops,
-               pricing, registration, registry, scheduler, settings, site, social, team, twofactor)
+from . import (agents, audit, auth, billing, catalog, config, connectors, console, credits, db, fake_llm, google, i18n, legal, llm, local, media, mediacalls, memory, news,
+               office, ops, pricing, registration, registry, scheduler, settings, site, social, team, twofactor)
 from .errors import ApiError
 
 MAX_BODY = 1000000
@@ -216,7 +216,9 @@ def _agent_status(con, tenant):
             out[a] = "Collegato" if llm.configured("chatgpt", keys, shared, con) else "Da collegare"
         elif a in ("facebook", "instagram"):  # senza la pagina collegata l'agente lavora lo stesso, ma si ferma alla bozza
             out[a] = "Collegato" if social.has(con, tid, a) else "Solo bozze"
-        elif a in ("marketing", "linkedin", "voce", "ascolto", "contenuti"):
+        elif a in ("voce", "ascolto"):  # collegati quando il registro ha un fornitore pronto per la voce o per la trascrizione
+            out[a] = "Collegato" if llm.configured("voce" if a == "voce" else "trascrizione", None, shared, con) else "Solo bozze"
+        elif a in ("marketing", "linkedin", "contenuti"):
             out[a] = "Solo bozze"
         else:
             out[a] = "Pronto"
@@ -718,15 +720,42 @@ def r_data(q):
 
 def r_admin_tenants(q):
     rows = db.rows(q.con.execute(
-        "SELECT t.id, t.name, t.package_id, t.active, t.created_at, t.origin, t.platform_keys, t.monthly_token_cap, t.paid_until, "
+        "SELECT t.id, t.name, t.package_id, t.active, t.created_at, t.origin, t.platform_keys, t.monthly_token_cap, t.monthly_euro_cap_micro, t.paid_until, "
         "(SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM usage g WHERE g.tenant_id=t.id AND g.model<>'locale' "
         "AND substr(g.created_at,1,7)=substr(?,1,7)) AS tokens_month, "
+        "(SELECT COALESCE(SUM(cost_micro),0) FROM model_calls c WHERE c.tenant_id=t.id AND c.purpose='clienti' "
+        "AND substr(c.created_at,1,7)=substr(?,1,7)) AS euro_month_micro, "
         "(SELECT COUNT(*) FROM users u WHERE u.tenant_id=t.id AND u.active=1) AS users, "
         "(SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM usage g WHERE g.tenant_id=t.id) AS tokens "
-        "FROM tenants t ORDER BY t.id", (db.now(),)))
+        "FROM tenants t ORDER BY t.id", (db.now(), db.now())))
     for row in rows:  # crediti disponibili di ogni azienda, per le schede del gestore
         row["credits"] = credits.balance(q.con, row)["available"] if credits.enabled() else None
-    return {"tenants": rows, "catalog": catalog.load()}
+        row["monthly_euro_cap"] = registry.money(row["monthly_euro_cap_micro"]) if row["monthly_euro_cap_micro"] else ""  # in euro, vuoto = spento
+        row["euro_month"] = registry.money(row["euro_month_micro"]) or "0"
+    # con il tetto in euro acceso, chi non ha prezzo non serve l'azienda (tranne «Locale», che non costa): il pannello lo dice accanto al tetto
+    unpriced = ["%s: %s" % (r["alias"], r["provider"]) for r in registry.all_rows(q.con)
+                if r["price_micro"] is None and r["alias"] != "locale" and r["status"] != "prova"]
+    return {"tenants": rows, "catalog": catalog.load(), "unpriced": unpriced}
+
+
+def _euro_cap(con, tenant_id, value, actor_id):
+    """Il tetto di spesa del mese di un'azienda, scritto dal gestore in euro (con la virgola o con il punto). Vuoto o 0 = spento."""
+    v = str(value if value is not None and not isinstance(value, bool) else "x").strip().replace(",", ".")
+    if v in ("", "0"):
+        micro = 0
+    elif re.fullmatch(r"\d{1,7}(\.\d{1,2})?", v):
+        whole, _, frac = v.partition(".")
+        micro = int(whole) * registry.MICRO + int((frac + "00")[:2]) * (registry.MICRO // 100)
+    else:
+        raise ApiError(400, "Il tetto di spesa è un importo in euro con al massimo due decimali (per esempio 50 oppure 12,50); vuoto o 0 per nessun tetto.")
+    row = con.execute("SELECT name, monthly_euro_cap_micro FROM tenants WHERE id=?", (tenant_id,)).fetchone()
+    if not row:
+        raise ApiError(404, "Azienda non trovata.")
+    if micro != row["monthly_euro_cap_micro"]:
+        con.execute("UPDATE tenants SET monthly_euro_cap_micro=? WHERE id=?", (micro, tenant_id))
+        detail = {"da": registry.money(row["monthly_euro_cap_micro"]) or "0", "a": registry.money(micro) or "0"}
+        audit.record(con, 0, actor_id, "tetto_euro_cambiato", dict(detail, azienda=row["name"]))
+        audit.record(con, tenant_id, actor_id, "tetto_euro_cambiato", detail)
 
 
 def r_admin_tenant_create(q):
@@ -739,6 +768,8 @@ def r_admin_tenant_update(q):
     ops.update_tenant(q.con, int(q.args[0]), package_id=q.body.get("package_id"), active=q.body.get("active"),
                       actor_id=q.user["id"], platform_keys=q.body.get("platform_keys"), token_cap=q.body.get("monthly_token_cap"),
                       paid_until=q.body.get("paid_until"))
+    if "monthly_euro_cap" in q.body:  # accanto al tetto in token: facoltativo, spento di default
+        _euro_cap(q.con, int(q.args[0]), q.body.get("monthly_euro_cap"), q.user["id"])
     if q.body.get("package_id") is not None:
         billing.sync_price(q.con, int(q.args[0]))
     if q.body.get("credits_add") not in (None, "", 0):
@@ -1218,6 +1249,8 @@ def main():
         print("ATTENZIONE: il server non cifra il traffico. Davanti va messo un proxy HTTPS prima di esporlo in rete.")
     if local.start():
         print("Lavori sul server attivi (montaggio video: %s)." % ("sì" if local.cloud_video_ready() else "no, manca FFmpeg"))
+    if mediacalls.start():
+        print("Lavori di immagini e clip attivi: un passo alla volta, si controllano ogni %d secondi se non c'è altro da fare." % mediacalls.POLL)
     if not local.public_key():
         print("ATTENZIONE: pacchetti locali non firmati (manca openssl): i computer dei clienti non potranno installarli.")
     if scheduler.start():
@@ -1229,6 +1262,7 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         scheduler.stop()
+        mediacalls.stop()
         print("\nServer fermato.")
 
 

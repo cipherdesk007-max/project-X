@@ -6,6 +6,8 @@
 - Si accettano solo i tipi in elenco, e il contenuto deve corrispondere all'estensione (primi byte del file).
 - Per vederli la schermata usa collegamenti firmati che scadono: un tag <video> non può mandare l'intestazione
   di accesso, e così il file resta comunque legato all'azienda che l'ha caricato.
+- I file che arrivano dai fornitori (voce, immagini, clip: mediacalls.py) passano dalle stesse regole: il tipo si decide dai primi
+  byte (provider_type), non da quello che dice il fornitore, e un file che non torna non entra.
 """
 from __future__ import annotations
 
@@ -91,6 +93,24 @@ def sniff(head):
     if head[:3] == b"ID3" or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0):
         return "mp3"
     return None
+
+
+# Famiglia riconosciuta dai primi byte -> estensione con cui si salva un file arrivato da un fornitore. MP4 e M4A hanno la stessa famiglia
+# («iso»): decide il tipo che il lavoro aspettava.
+FROM_FAMILY = {"jpeg": "jpg", "png": "png", "gif": "gif", "webp": "webp", "webm": "webm", "mp3": "mp3", "wav": "wav", "ogg": "ogg"}
+
+
+def provider_type(head, expected):
+    """Estensione e tipo di un file ricevuto da un fornitore, guardando solo i primi byte (mai quello che dice il fornitore).
+    `expected`: «immagine», «video» o «audio». Ritorna (estensione, tipo) se il file è del tipo atteso, altrimenti None."""
+    family = sniff(head)
+    if family == "iso":
+        ext = {"video": "mp4", "audio": "m4a"}.get(expected)
+    else:
+        ext = FROM_FAMILY.get(family)
+    if not ext or TYPES[ext][0] != expected:
+        return None
+    return ext, expected
 
 
 def clean_name(filename):
@@ -258,8 +278,9 @@ def upload(con, tenant, user, body, content_type):
             pass
 
 
-def store_path(con, tenant, user_id, path, filename):
-    """Registra in archivio un file prodotto sul server (per esempio un video montato). Stesse regole dei caricamenti."""
+def store_path(con, tenant, user_id, path, filename, origin="lavoro"):
+    """Registra in archivio un file prodotto sul server (un video montato, o un file arrivato da un fornitore di voce, immagini o video:
+    `origin` «generato»). Stesse regole dei caricamenti: tipo dai primi byte, dimensione massima, spazio del pacchetto."""
     tid, name = tenant["id"], clean_name(filename)
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     size = os.path.getsize(path)
@@ -290,7 +311,7 @@ def store_path(con, tenant, user_id, path, filename):
             os.replace(str(tmp), str(folder / stored))
             cur = con.execute("INSERT INTO media_assets(tenant_id,kind,original_name,stored_name,mime,size_bytes,sha256,uploaded_by,created_at) "
                               "VALUES(?,?,?,?,?,?,?,?,?)", (tid, kind, name, stored, mime, size, sha.hexdigest(), user_id, db.now()))
-            audit.record(con, tid, user_id, "file_caricato", {"id": cur.lastrowid, "tipo": kind, "byte": size, "origine": "lavoro"})
+            audit.record(con, tid, user_id, "file_caricato", {"id": cur.lastrowid, "tipo": kind, "byte": size, "origine": origin})
     finally:
         try:
             tmp.unlink()

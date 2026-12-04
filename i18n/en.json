@@ -1550,7 +1550,71 @@
 "Piattaforma": "Platform",
 "risposta": "reply",
 "Nessun cambio di fornitore e nessun errore, per ora.": "No provider switches and no errors, so far.",
-"(di sempre)": "(built-in)"
+"(di sempre)": "(built-in)",
+"Azienda sospesa: i lavori media non partono.": "Company suspended: media jobs do not start.",
+"Cambio di fornitore per un video": "Provider change for a video",
+"Crediti finiti: voce, trascrizione, immagini e video si fermano finché i crediti non si ricaricano o un amministratore non ne compra altri nella scheda Crediti.": "Credits used up: voice, transcription, images and video stop until the credits are topped up or an administrator buys more in the Credits tab.",
+"FFmpeg non riesce a estrarre l'audio dal file: forse non ha una traccia audio.": "FFmpeg cannot extract the audio from the file: perhaps it has no audio track.",
+"Il file mandato dal fornitore non si legge come audio: non entra nell'Archivio Media.": "The file sent by the provider cannot be read as audio: it does not go into the Media Archive.",
+"Il file mandato dal fornitore non si legge come video: non entra nell'Archivio Media.": "The file sent by the provider cannot be read as video: it does not go into the Media Archive.",
+"Il file mandato dal fornitore non è un audio (controllato dai primi byte): non entra nell'Archivio Media.": "The file sent by the provider is not audio (checked from its first bytes): it does not go into the Media Archive.",
+"Il file mandato dal fornitore non è un video (controllato dai primi byte): non entra nell'Archivio Media.": "The file sent by the provider is not a video (checked from its first bytes): it does not go into the Media Archive.",
+"Il file mandato dal fornitore non è un'immagine (controllato dai primi byte): non entra nell'Archivio Media.": "The file sent by the provider is not an image (checked from its first bytes): it does not go into the Media Archive.",
+"Il fornitore di questo lavoro non è più nel registro: il lavoro non si può più controllare.": "The provider of this job is no longer in the registry: the job can no longer be checked.",
+"Il fornitore ha finito il lavoro ma il risultato non c'è più (Replicate tiene i file per un'ora).": "The provider finished the job but the result is no longer there (Replicate keeps files for one hour).",
+"Il fornitore ha finito il lavoro ma nel risultato non c'è nessun file.": "The provider finished the job but there is no file in the result.",
+"Il fornitore ha indicato per il risultato un indirizzo della macchina o della rete interna: non si scarica.": "The provider gave an address on this machine or on the internal network for the result: it is not downloaded.",
+"Il fornitore ha indicato per il risultato un indirizzo non ammesso: si scarica solo da indirizzi https pubblici.": "The provider gave an address that is not allowed for the result: downloads come only from public https addresses.",
+"Il fornitore ha mandato il risultato in una forma che non si legge.": "The provider sent the result in a form that cannot be read.",
+"Il fornitore non ha dato un numero di lavoro valido.": "The provider did not give a valid job number.",
+"Il server si è fermato mentre mandava il lavoro al fornitore: per non pagarlo due volte non lo rimando da solo. Se serve ancora, chiedilo di nuovo.": "The server stopped while it was sending the job to the provider: to avoid paying for it twice, it is not sent again automatically. If you still need it, ask again.",
+"Il tetto di spesa è un importo in euro con al massimo due decimali (per esempio 50 oppure 12,50); vuoto o 0 per nessun tetto.": "The spending cap is an amount in euros with at most two decimals (for example 50 or 12.50); empty or 0 for no cap.",
+"L'audio è troppo lungo per una sola trascrizione (oltre 25 MB anche compresso): dividilo in parti più brevi.": "The audio is too long for a single transcription (over 25 MB even compressed): split it into shorter parts.",
+"L'indirizzo del risultato non si trova.": "The address of the result cannot be found.",
+"La chiave del fornitore di questo lavoro non si legge più: il gestore la riscrive nel pannello, sezione «Registro dei modelli», e chiede di nuovo il lavoro.": "The key of this job's provider can no longer be read: the platform operator writes it again in the panel, «Model registry» section, and asks for the job again.",
+"La lingua si scrive con il suo codice di due lettere (it, en, fr...).": "Write the language as its two-letter code (it, en, fr...).",
+"La risposta del fornitore è troppo grande.": "The provider's response is too large.",
+"La voce indicata non è valida: lettere, cifre e _ + . - (per esempio alloy).": "The voice given is not valid: letters, digits and _ + . - (for example alloy).",
+"Manca il testo da leggere.": "The text to read is missing.",
+"Manca la descrizione di quello che va creato.": "The description of what to create is missing.",
+"Per ElevenLabs scrivi il modello e, dopo una @, l'ID della voce (per esempio eleven_multilingual_v2@ID-della-voce).": "For ElevenLabs write the model and, after an @, the voice ID (for example eleven_multilingual_v2@voice-ID).",
+"Per Replicate il nome del modello è proprietario/nome (per esempio black-forest-labs/flux-schnell), con «:versione» in fondo se vuoi una versione precisa.": "For Replicate the model name is owner/name (for example black-forest-labs/flux-schnell), with «:version» at the end if you want a specific version.",
+"Per fal il nome del modello è il suo percorso, per esempio fal-ai/flux/schnell.": "For fal the model name is its path, for example fal-ai/flux/schnell.",
+"Per la voce scrivi il modello e, se vuoi, dopo una @ la voce (per esempio tts-1@alloy oppure kokoro@af_bella).": "For voice write the model and, if you like, the voice after an @ (for example tts-1@alloy or kokoro@af_bella).",
+"Per trascrivere questo file (un video .mov, o un audio oltre 25 MB) serve FFmpeg sul server: l'installazione lo mette da sola.": "Transcribing this file (a .mov video, or audio over 25 MB) needs FFmpeg on the server: the installation adds it automatically.",
+"Risposta del fornitore non leggibile.": "The provider's response cannot be read.",
+"Risposta del fornitore senza immagine.": "Provider response without an image.",
+"Risposta del fornitore senza testo trascritto.": "Provider response without transcribed text.",
+"Spesa all'80% del tetto del mese": "Spending at 80% of the monthly cap",
+"Troppi reindirizzamenti per scaricare il risultato.": "Too many redirects to download the result.",
+"un file audio o video dell'Archivio Media": "an audio or video file in the Media Archive",
+"una bozza di trascrizione": "a transcription draft",
+"Crea video, immagini e clip nell'Archivio Media, senza pubblicarli": "Creates videos, images and clips in the Media Archive, without publishing them",
+"FFmpeg sul computer dell'azienda o sui nostri server; immagini e clip dal fornitore scelto dal gestore": "FFmpeg on the company's computer or on our servers; images and clips from the provider chosen by the platform operator",
+"Monta clip, immagini e musica dell'Archivio Media in un video pronto da pubblicare; se lo chiedi crea immagini e clip nuove.": "Edits clips, images and music from the Media Archive into a video ready to publish; on request it creates new images and clips.",
+"Prepara copioni per le telefonate e, se lo chiedi, li trasforma in audio con una voce sintetica.": "Prepares scripts for phone calls and, on request, turns them into audio with a synthetic voice.",
+"Salva i copioni come bozze e l'audio nell'Archivio Media": "Saves the scripts as drafts and the audio in the Media Archive",
+"Salva trascrizioni e verbali come bozze": "Saves transcriptions and minutes as drafts",
+"Trascrive audio e video dell'Archivio Media, o parte da una trascrizione incollata, e ne ricava decisioni e cose da fare.": "Transcribes audio and video from the Media Archive, or starts from a pasted transcript, and extracts decisions and to-dos.",
+"Trascrizione: il fornitore che il gestore sceglie nel registro dei modelli": "Transcription: the provider the platform operator chooses in the model registry",
+"Voce sintetica dal fornitore scelto dal gestore; le telefonate vere non sono ancora collegate": "Synthetic voice from the provider chosen by the platform operator; real phone calls are not connected yet",
+"Immagini compatibili OpenAI (/images/generations)": "OpenAI-compatible images (/images/generations)",
+"Nessun fornitore: questo alias lo chiama il Video Editor per creare clip. Aggiungine uno qui sotto, con alias «video» e tipo «Video».": "No provider: the Video Editor calls this alias to create clips. Add one below, with alias «video» and type «Video».",
+"Nessun fornitore: questo alias lo chiama il Video Editor per creare immagini. Aggiungine uno qui sotto, con alias «immagini» e tipo «Immagini».": "No provider: the Video Editor calls this alias to create images. Add one below, with alias «immagini» and type «Images».",
+"Nessun fornitore: questo alias lo chiama l'Agente Ascolto per trascrivere audio e video. Aggiungine uno qui sotto, con alias «trascrizione» e tipo «Trascrizione».": "No provider: the Listening Agent calls this alias to transcribe audio and video. Add one below, with alias «trascrizione» and type «Transcription».",
+"Nessun fornitore: questo alias lo chiama l'Agente Voce per trasformare un testo in audio. Aggiungine uno qui sotto, con alias «voce» e tipo «Voce».": "No provider: the Voice Agent calls this alias to turn a text into audio. Add one below, with alias «voce» and type «Voice».",
+"Replicate (previsioni a lavori asincroni)": "Replicate (predictions as asynchronous jobs)",
+"Trascrizione compatibile OpenAI (/audio/transcriptions: OpenAI, faster-whisper e servizi compatibili)": "OpenAI-compatible transcription (/audio/transcriptions: OpenAI, faster-whisper and compatible services)",
+"Voce compatibile OpenAI (/audio/speech: OpenAI, Kokoro e servizi compatibili)": "OpenAI-compatible voice (/audio/speech: OpenAI, Kokoro and compatible services)",
+"Voce di ElevenLabs (text-to-speech)": "ElevenLabs voice (text-to-speech)",
+"fal (coda di lavori asincroni)": "fal (asynchronous job queue)",
+"Il tetto di spesa in euro conta il costo stimato di testo, voce, trascrizioni, immagini e video dai prezzi del Registro dei modelli. Con il tetto acceso, un fornitore senza prezzo non serve quell'azienda (il modello Locale sì, perché non costa).": "The euro spending cap counts the estimated cost of text, voice, transcriptions, images and video from the prices in the Model registry. With the cap on, a provider without a price does not serve that company (the Local model does, because it costs nothing).",
+"Tetto mensile di spesa in euro (vuoto = nessuno)": "Monthly spending cap in euros (empty = none)",
+"Un fornitore nuovo nasce «in prova»: lo usa solo la Prova dei modelli (Console). Quando risponde bene, mettilo «Attivo». Voce, trascrizione, immagini e video la Prova dei modelli non li prova: si provano dagli agenti Voce, Ascolto e Video Editor, con il fornitore «Attivo».": "A new provider starts «on trial»: only the Model test uses it (Console). When it replies well, set it to «Active». The Model test does not try voice, transcription, images and video: they are tried from the Voice, Listening and Video Editor agents, with the provider «Active».",
+"es. 50": "e.g. 50",
+"Salva tetto in euro": "Save euro cap",
+"«tipo» deve essere immagine oppure clip.": "«tipo» must be immagine (image) or clip.",
+"La voce indicata non è valida per ElevenLabs: serve l'ID della voce (lettere, cifre, _ e -).": "The voice given is not valid for ElevenLabs: it needs the voice ID (letters, digits, _ and -)."
 },
 "patterns": [
 [
@@ -2696,6 +2760,150 @@
 [
 "Da %s.",
 "By {0}."
+],
+[
+"Ci sono già %d immagini o clip in preparazione per questa azienda: aspetta che ne finisca una.",
+"There are already {0} images or clips being prepared for this company: wait for one to finish."
+],
+[
+"Clip non riuscita (lavoro n. %d)",
+"Clip failed (job no. {0})"
+],
+[
+"Clip pronta (lavoro n. %d)",
+"Clip ready (job no. {0})"
+],
+[
+"Immagine non riuscita (lavoro n. %d)",
+"Image failed (job no. {0})"
+],
+[
+"Immagine pronta (lavoro n. %d)",
+"Image ready (job no. {0})"
+],
+[
+"Con il tetto di spesa in euro attivo, un fornitore senza prezzo non serve questa azienda: il gestore scrive il prezzo di «%s» nel pannello, sezione «Registro dei modelli».",
+"With the euro spending cap on, a provider without a price does not serve this company: the platform operator writes the price of «{0}» in the panel, «Model registry» section."
+],
+[
+"Errore imprevisto: %s",
+"Unexpected error: {0}"
+],
+[
+"Fornitore non raggiungibile: %s",
+"Provider not reachable: {0}"
+],
+[
+"Il file del fornitore supera la dimensione massima di %d MB: non entra nell'Archivio Media.",
+"The provider's file exceeds the maximum size of {0} MB: it does not go into the Media Archive."
+],
+[
+"Il file n. %d non è più sul disco.",
+"File no. {0} is no longer on the disk."
+],
+[
+"Il file n. %d non è un audio o un video dell'Archivio Media di questa azienda.",
+"File no. {0} is not an audio or video file in this company's Media Archive."
+],
+[
+"Il file non è entrato nell'Archivio Media: %s",
+"The file did not go into the Media Archive: {0:t}"
+],
+[
+"Il fornitore ha risposto con errore %d: %s",
+"The provider replied with error {0}: {1}"
+],
+[
+"Il fornitore non ha finito il lavoro entro %d minuti: lo si dà per perso.",
+"The provider did not finish the job within {0} minutes: it is considered lost."
+],
+[
+"Il fornitore non ha risposto entro %d secondi.",
+"The provider did not reply within {0} seconds."
+],
+[
+"Il fornitore non risponde ai controlli del lavoro (%d volte di fila): %s",
+"The provider does not answer the checks on the job ({0} times in a row): {1:t}"
+],
+[
+"Il fornitore non è riuscito a fare il lavoro: %s",
+"The provider could not do the job: {0}"
+],
+[
+"Il fornitore «%s» non ha preso il lavoro (%s): lo prepara «%s», il successivo del registro. Un video fatto da un altro fornitore può costare e apparire diverso.",
+"The provider «{0}» did not take the job ({1:t}): «{2}», the next one in the registry, prepares it. A video made by another provider may cost and look different."
+],
+[
+"Il risultato non è più disponibile presso il fornitore (errore %d).",
+"The result is no longer available from the provider (error {0})."
+],
+[
+"Il testo è troppo lungo per una sola sintesi: al massimo %d caratteri. Dividilo in parti.",
+"The text is too long for a single synthesis: at most {0} characters. Split it into parts."
+],
+[
+"L'azienda ha speso l'80% dei %s euro del mese (costo stimato di testo, voce, trascrizioni, immagini e video). Al 100% gli agenti si fermano fino al mese prossimo, salvo che il gestore alzi il tetto.",
+"The company has spent 80% of the month's {0} euros (estimated cost of text, voice, transcriptions, images and video). At 100% the agents stop until next month, unless the platform operator raises the cap."
+],
+[
+"La bozza n. %d non è una trascrizione di questa azienda.",
+"Draft no. {0} is not a transcription of this company."
+],
+[
+"La descrizione è troppo lunga: al massimo %d caratteri.",
+"The description is too long: at most {0} characters."
+],
+[
+"Lo scaricamento del risultato ha superato i %d minuti.",
+"Downloading the result took more than {0} minutes."
+],
+[
+"Lo scaricamento del risultato non è riuscito (errore %d).",
+"Downloading the result failed (error {0})."
+],
+[
+"Lo scaricamento del risultato non è riuscito: %s",
+"Downloading the result failed: {0}"
+],
+[
+"Manca la voce del fornitore «%s»: il gestore la scrive nel registro dopo il nome del modello, con una @ (per esempio tts-1@alloy).",
+"The voice of the provider «{0}» is missing: the platform operator writes it in the registry after the model name, with an @ (for example tts-1@alloy)."
+],
+[
+"Nessun fornitore per «%s»: il gestore ne aggiunge uno nel pannello, sezione «Registro dei modelli», con alias «%s».",
+"No provider for «{0}»: the platform operator adds one in the panel, «Model registry» section, with alias «{1}»."
+],
+[
+"Tetto di spesa del mese raggiunto (%s euro): gli agenti riprendono il mese prossimo, oppure quando il gestore alza il tetto. Il modello «Locale» resta disponibile.",
+"Monthly spending cap reached ({0} euros): the agents resume next month, or when the platform operator raises the cap. The «Local» model remains available."
+],
+[
+"«%s» deve essere il numero di %s.",
+"«{0}» must be the number of {1:t}."
+],
+[
+"«%s» nel registro è un alias di tipo «%s», non «%s»: il gestore lo corregge nel pannello, sezione «Registro dei modelli».",
+"«{0}» in the registry is an alias of type «{1}», not «{2}»: the platform operator corrects it in the panel, «Model registry» section."
+],
+[
+"«%s» è un alias di tipo «%s»: la chat e la Prova dei modelli chiamano solo modelli di testo e visione; voce, trascrizione, immagini e video li chiamano gli agenti con i loro strumenti.",
+"«{0}» is an alias of type «{1}»: the chat and the Model test call only text and vision models; voice, transcription, images and video are called by the agents with their tools."
+],
+[
+"È nell'Archivio Media, file n. %s. Il Video Editor la monta come le altre clip.",
+"It is in the Media Archive, file no. {0}. The Video Editor edits it like the other clips."
+],
+[
+"È nell'Archivio Media, file n. %s. Il Video Editor la usa come le altre immagini.",
+"It is in the Media Archive, file no. {0}. The Video Editor uses it like the other images."
+],
+[
+"Fornitori senza prezzo: {0}.",
+"Providers without a price: {0}."
+],
+[
+"Spesa stimata questo mese: € {0}",
+"Estimated spending this month: € {0}"
 ]
 ],
 "skip": [

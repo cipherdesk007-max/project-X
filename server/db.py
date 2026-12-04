@@ -129,6 +129,19 @@ CREATE TABLE IF NOT EXISTS model_calls(
   unit TEXT NOT NULL DEFAULT '', units REAL NOT NULL DEFAULT 0, cost_micro INTEGER, fallback TEXT NOT NULL DEFAULT '[]',
   error TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_model_calls_tenant ON model_calls(tenant_id, created_at);
+-- Lavori media asincroni (mediacalls.py): un'immagine o una clip chiesta da un agente, dall'invio al file nell'Archivio Media. Lo stato
+-- sta qui e non in memoria: dopo un riavvio il lavoro riprende dal punto in cui era. Stati: in_coda, invio (si sta mandando al
+-- fornitore), inviato (il fornitore ci lavora: si controlla a next_check_at), controllo (si sta controllando o scaricando), fatto, errore.
+-- Mai chiavi: per controllare un lavoro si rilegge la riga del registro (route_id). unit e price_micro sono quelli dell'invio.
+CREATE TABLE IF NOT EXISTS media_jobs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, tenant_id INTEGER NOT NULL, requested_by INTEGER NOT NULL, agent_id TEXT NOT NULL,
+  kind TEXT NOT NULL, alias TEXT NOT NULL, prompt TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'in_coda',
+  route_id INTEGER, provider TEXT NOT NULL DEFAULT '', adapter TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+  unit TEXT NOT NULL DEFAULT '', price_micro INTEGER, remote_id TEXT NOT NULL DEFAULT '', fallback TEXT NOT NULL DEFAULT '[]',
+  asset_ids TEXT NOT NULL DEFAULT '[]', error TEXT NOT NULL DEFAULT '', failures INTEGER NOT NULL DEFAULT 0, polls INTEGER NOT NULL DEFAULT 0,
+  next_check_at INTEGER NOT NULL DEFAULT 0, claimed_at INTEGER, submitted_at INTEGER, created_at TEXT NOT NULL, done_at TEXT);
+CREATE INDEX IF NOT EXISTS ix_media_jobs_due ON media_jobs(status, next_check_at);
+CREATE INDEX IF NOT EXISTS ix_media_jobs_tenant ON media_jobs(tenant_id, id);
 """
 
 
@@ -204,7 +217,8 @@ MIGRATIONS = [("users", "lang", "TEXT NOT NULL DEFAULT 'it'"),  # la lingua in c
               ("tenants", "on_trial", "INTEGER NOT NULL DEFAULT 0"),            # 1 finché l'azienda è in prova gratuita e non ha ancora pagato
               ("tenants", "payment_failed_at", "TEXT NOT NULL DEFAULT ''"),     # ultimo addebito non riuscito; si svuota al primo pagamento
               ("tenants", "stripe_cancel_at", "TEXT NOT NULL DEFAULT ''"),      # disdetta registrata: giorno in cui finisce l'abbonamento con carta
-              ("tenants", "expiry_notice_for", "TEXT NOT NULL DEFAULT ''")]     # scadenza per cui l'email di avviso è già partita
+              ("tenants", "expiry_notice_for", "TEXT NOT NULL DEFAULT ''"),     # scadenza per cui l'email di avviso è già partita
+              ("tenants", "monthly_euro_cap_micro", "INTEGER NOT NULL DEFAULT 0")]  # tetto di spesa del mese in milionesimi di euro; 0 = spento
 
 
 def init(con):

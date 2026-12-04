@@ -32,11 +32,31 @@ All'inizio il server è in **modalità demo**: risponde un modello finto a regol
 
 Prima di aggiornare un'installazione con dati veri, fai una copia di `data/salesforb.db`.
 
+## Novità: voce, trascrizione, immagini e video (fase 2 del gateway)
+
+Voce, trascrizione, immagini e video passano dal gateway come il testo: gli agenti chiamano un alias del registro dei modelli e il gestore decide dal pannello chi lo serve. Come si aggiunge un fornitore e come si usa il tetto in euro, in parole semplici: GUIDA, «Voce, trascrizione, immagini e video» e «Tetto di spesa in euro». Tutto è provato con fornitori finti in locale, **non con servizi veri**.
+
+- **Quattro alias che gli agenti chiamano** (`registry.MEDIA_ROLES`): `voce` (Agente Voce, strumento `voce_genera_audio`: il copione diventa un file audio nell'Archivio Media), `trascrizione` (Agente Ascolto, `ascolto_trascrivi`: un audio o un video dell'Archivio Media diventa una bozza di trascrizione, e `ascolto_salva_verbale` porta il testo trascritto nel verbale), `immagini` e `video` (Video Editor, `video_genera`: un'immagine o una clip da una descrizione). Il registro non li crea da solo, per non inventare fornitori né prezzi: finché sono vuoti il pannello li mostra con un avviso che dice quale agente li aspetta.
+- **Sei adattatori nuovi**, uno per tipo di API, in `server/mediacalls.py`, scritti sulla documentazione ufficiale: voce compatibile OpenAI (`/audio/speech`, la stessa forma di Kokoro-FastAPI), voce di ElevenLabs (`/v1/text-to-speech/{voce}`, chiave in `xi-api-key`), trascrizione compatibile OpenAI (`/audio/transcriptions`, multipart, file fino a 25 MB; da un video o da un audio più grande FFmpeg estrae prima l'audio), immagini compatibili OpenAI (`/images/generations`), Replicate (previsioni: invio, poi controllo) e fal (coda: invio, stato, risultato) per immagini e video. L'API video di OpenAI (Sora) non c'è: la sua documentazione dice che è stata spenta il 24 settembre 2026. Per la voce di OpenAI la documentazione annuncia lo spegnimento dei modelli per il 6 gennaio 2027: i motori compatibili restano usabili.
+- **Immagini e clip sono lavori** (tabella `media_jobs`): l'agente li mette in coda e risponde subito; un thread del server (`mediacalls.tick`, un passo alla volta; `SFB_MEDIA_RUNNER=0` lo spegne) li manda al fornitore, li controlla con pause crescenti (5, 10, 20, 30, poi 60 secondi), scarica il risultato, lo controlla e lo salva nell'Archivio Media, poi avvisa l'azienda nelle Novità. Lo stato è nel database: dopo un riavvio un lavoro inviato riprende dal controllo successivo; uno che si stava inviando quando il server si è fermato finisce con un errore che lo spiega, e non si rimanda da solo (il fornitore potrebbe averlo già preso: si pagherebbe due volte). Un lavoro che il fornitore non finisce entro 30 minuti (immagini) o 90 (video) si dà per perso. Al massimo 3 lavori aperti per azienda.
+- **Il Video Editor usa le clip generate come le altre**: sono file dell'Archivio Media, e «monta tutte le clip» le comprende.
+- **Cambio di fornitore**: voce, trascrizione e immagini mai; i video sì, solo dopo un guasto del primo all'invio, con una riga nel registro delle azioni della piattaforma e in quello dell'azienda, un avviso nelle Novità dell'azienda e la chiamata in fondo al registro dei modelli. Un errore «incerto» (connessione caduta dopo l'invio, risposta senza numero di lavoro) non fa mai cambiare fornitore. Una richiesta che crea qualcosa e costa non si ripete da sola dopo un guasto: si riprova solo dopo un limite (429), che vuol dire che il fornitore non l'ha presa; i controlli dello stato si riprovano.
+- **I file e gli indirizzi dei fornitori non sono fidati.** Ogni file si controlla dai primi byte (`media.provider_type`), non da quello che dice il fornitore, entro la dimensione massima dei caricamenti (`SFB_UPLOAD_MAX_MB`; per un'immagine al massimo 40 MB); con ffprobe un audio o un video deve anche avere la traccia giusta. Un file che non torna non entra. Si scarica solo da `https` verso indirizzi pubblici (il nome si risolve una volta e ci si collega a quell'indirizzo; ogni reindirizzamento si ricontrolla; tempo massimo 10 minuti), senza mai mandare la chiave. Le chiamate alle API non seguono reindirizzamenti, così la chiave non va altrove. La scappatoia delle prove `SFB_ALLOW_LOCAL_MEDIA_URLS=1` (scaricare in http e dalla macchina, dove stanno i fornitori finti) vale solo in demo, e `controlla-produzione` la segnala come da togliere.
+- **Testi da fuori**: la trascrizione arriva all'agente come dato, chiusa tra `<<<INIZIO TRASCRIZIONE>>>` e `<<<FINE TRASCRIZIONE>>>` (dentro, quei segni non possono comparire); lo stesso per il messaggio d'errore scritto da un fornitore.
+- **Consumi**: ogni chiamata lascia una riga in `model_calls` con la quantità nell'unità del fornitore (caratteri, secondi o minuti di audio, immagini, secondi di clip, richieste) e il costo stimato dal prezzo del registro. Prima di ogni chiamata media valgono arresto d'emergenza, scadenza, tetto in token e tetto in euro.
+- **Tetto di spesa in euro per azienda** (colonna `tenants.monthly_euro_cap_micro`), facoltativo e spento di default: il gestore lo scrive nella scheda dell'azienda, accanto al tetto in token (stessa rotta `POST /api/admin/tenants/{id}`, voce `monthly_euro_cap`). Conta il costo stimato del mese di testo e media; raggiunto, chat e lavori si fermano (il modello «Locale» no); all'80% c'è un avviso. Con il tetto acceso un fornitore senza prezzo non serve quell'azienda.
+- **Crediti**: con i crediti accesi una chiamata media a un fornitore senza prezzo non parte (scelta prudente, da confermare); con il prezzo parte, ma non scala crediti (la tabella dei crediti ha tariffe solo per i token di Kimi, Claude e ChatGPT); con i crediti finiti voce, trascrizione, immagini e video si fermano.
+- Nessuna rotta nuova: l'elenco delle rotte e dei permessi è una decisione scritta nelle prove (`tests/test_v16.py`). Lo stato dei lavori lo danno le Novità e lo strumento `video_elenca_materiale`.
+- Agenti Voce e Ascolto: nella schermata risultano «Collegato» quando il registro ha un fornitore attivo e pronto per il loro alias, altrimenti «Solo bozze» come prima.
+- Ogni richiesta all'assistente centrale porta gli strumenti di tutti gli agenti: con quelli nuovi, nel conto del modello finto della demo una domanda passa da 4.538 a 4.864 token.
+
+Provato con fornitori finti in locale (`tests/test_v26.py`, 18 prove; 28 difetti inseriti apposta, tutti scoperti), non con servizi veri.
+
 ## Novità: gateway dei modelli (fase 1)
 
 Gli agenti non chiamano più un fornitore preciso: chiamano un **alias** (`claude`, `kimi`, `chatgpt`, `locale`, oppure uno scritto dal gestore, come `chat-standard`), e il **gateway** (`server/gateway.py`) sceglie chi risponde dal **registro dei modelli** (`server/registry.py`, tabella `model_routes`). Come si usa dal pannello, in parole semplici: GUIDA, «Registro dei modelli».
 
-- **Registro nel database, solo per il gestore**: nel pannello, sotto la Console. Per ogni fornitore: alias, nome, tipo di API (Messages di Anthropic oppure Chat Completions), tipo di lavoro (testo o visione; immagine, video, voce e trascrizione hanno già il posto ma non ancora un adattatore), indirizzo, nome del modello presso il fornitore, chiave (cifrata, mai rimostrata: si vede solo «impostata»), unità di costo e prezzo per unità in euro (per i token anche un prezzo a parte per quelli in uscita), stato (attivo, in prova, in dismissione) e posizione nell'ordine di prova. Il registro viaggia con le impostazioni della piattaforma (`GET` e `POST /api/admin/settings`, voci `models` e `model_route`): nessuna rotta nuova, perché l'elenco delle rotte e dei permessi è una decisione scritta nelle prove (`tests/test_v16.py`).
+- **Registro nel database, solo per il gestore**: nel pannello, sotto la Console. Per ogni fornitore: alias, nome, tipo di API (Messages di Anthropic oppure Chat Completions), tipo di lavoro (testo o visione; immagine, video, voce e trascrizione hanno già il posto ma non ancora un adattatore: dalla fase 2 ce l'hanno, vedi sopra), indirizzo, nome del modello presso il fornitore, chiave (cifrata, mai rimostrata: si vede solo «impostata»), unità di costo e prezzo per unità in euro (per i token anche un prezzo a parte per quelli in uscita), stato (attivo, in prova, in dismissione) e posizione nell'ordine di prova. Il registro viaggia con le impostazioni della piattaforma (`GET` e `POST /api/admin/settings`, voci `models` e `model_route`): nessuna rotta nuova, perché l'elenco delle rotte e dei permessi è una decisione scritta nelle prove (`tests/test_v16.py`).
 - **I quattro modelli di sempre sono quattro righe del registro**, create da sole all'avvio: chiavi, indirizzi e nomi restano nel gruppo «Modelli» delle Impostazioni (e le chiavi proprie delle aziende nei Collegamenti), e in demo rispondono dal modello finto, come prima. Le richieste che mandano sono identiche a quelle di prima: dodici richieste tipiche, quella passata al launcher e cinque messaggi d'errore, confrontati con impronte prese dal codice precedente (`test_i_quattro_alias_di_sempre_mandano_le_stesse_richieste_di_prima`).
 - **Un fornitore aggiunto dal pannello risponde senza toccare il codice**, anche in demo: lì arriva davvero al suo indirizzo, con la sua chiave. Nasce «in prova» (lo usa solo la Prova dei modelli) finché il gestore non lo mette «Attivo». La Prova dei modelli ora prova ogni fornitore del registro, uno per uno.
 - **Cambio di fornitore automatico per testo e visione**: si passa al successivo dello stesso alias dopo un limite (429), un guasto (5xx, 529), un'attesa scaduta, una connessione caduta, una chiave rifiutata (401, 403), un pagamento richiesto (402), un modello o un indirizzo sbagliato (404, 405), una risposta illeggibile; dentro ogni fornitore restano i tre tentativi di prima. Non si passa dopo una richiesta sbagliata nostra (400, 413, 422), né a metà di un giro di strumenti: lo finisce chi l'ha cominciato (Kimi vuole indietro il suo `reasoning_content`, Claude i suoi blocchi), oppure la richiesta si ferma con il suo errore. Con le immagini si saltano i fornitori di solo testo. Per i video (fase 2) il cambio resterà scritto nel registro delle azioni della piattaforma; immagini, voce e trascrizione, per ora, non cambiano fornitore.
@@ -261,8 +281,8 @@ Ogni agente ha scritto in `catalog.json` (campo `run`) dove può girare. Il serv
 | Dev | no | sì (solo lì) | cartella di lavoro scelta dal cliente | **scritto e provato** |
 | Email | sì | sì | IMAP e SMTP, password solo sul computer | **scritto**, provato con server di posta finti |
 | Modello linguistico «Locale» | sì, con Ollama accanto al server | sì, con Ollama sul computer | Ollama o compatibile | **scritto**, provato con un modello finto |
-| Ascolto | sì (bozze) | solo verifica | faster-whisper | da scrivere |
-| Voce | sì (bozze) | solo verifica | kokoro-onnx | da scrivere |
+| Ascolto | sì (bozze; trascrizione dal fornitore del registro) | solo verifica | faster-whisper | da scrivere |
+| Voce | sì (bozze; audio dal fornitore del registro) | solo verifica | kokoro-onnx | da scrivere |
 | Ricerca | sì, anche con SearXNG del gestore | solo verifica | SearXNG | lato server scritto; sul computer da scrivere |
 | WhatsApp | sì (API di Meta) | solo verifica | WAHA | da scrivere |
 | Shopify, Calendario, Contenuti, Marketing, LinkedIn, Instagram, ChatGPT, CRM, Report, Team, Telegram | sì | no | — | usano servizi in rete |
@@ -331,7 +351,7 @@ Dalla versione 5 lo stato «sta montando un video» esiste e gli elaborati compr
 | `SFB_SMTP_HOST` e seguenti | vuoto | Se c'è un server di posta, l'account si attiva solo dopo la conferma dell'email |
 | `SFB_TRUST_PROXY` | `0` | `1` dietro un proxy tuo: l'indirizzo del visitatore viene letto da `X-Forwarded-For` |
 
-Il gestore può concedere a una singola azienda le chiavi della piattaforma dalla sua schermata. Con `SFB_REGISTER_PLATFORM_KEYS=1` e la registrazione aperta su Internet chiunque può consumare il tuo credito presso i fornitori dei modelli: non c'è ancora un tetto di spesa per azienda (dalla versione 6 c'è il tetto di consumo per azienda, che parte da 0 = nessun tetto).
+Il gestore può concedere a una singola azienda le chiavi della piattaforma dalla sua schermata. Con `SFB_REGISTER_PLATFORM_KEYS=1` e la registrazione aperta su Internet chiunque può consumare il tuo credito presso i fornitori dei modelli: non c'è ancora un tetto di spesa per azienda (dalla versione 6 c'è il tetto di consumo per azienda, che parte da 0 = nessun tetto; dalla fase 2 del gateway anche il tetto di spesa in euro, spento di default).
 
 ### Archivio: regole
 
@@ -403,8 +423,9 @@ I token di Google si salvano solo cifrati: serve `SFB_SECRET_KEY` e il pacchetto
 | ChatGPT | Terzo modello selezionabile | — |
 | Contenuti, Marketing, LinkedIn | Scrivono e salvano bozze | Pubblicazione automatica, account pubblicitari |
 | Facebook, Instagram | Dalla versione 31 pubblicano sulla pagina dell'azienda dopo l'approvazione (provato solo con un Meta finto) | Account pubblicitari |
-| Voce | Prepara copioni di telefonate | Chiamate vere |
-| Ascolto | Ricava verbali da una trascrizione incollata | Trascrizione dell'audio |
+| Voce | Prepara copioni di telefonate e li trasforma in audio con il fornitore di voce del registro (provato solo con fornitori finti) | Chiamate vere |
+| Ascolto | Trascrive audio e video dell'Archivio Media con il fornitore del registro (provato solo con fornitori finti), oppure parte da una trascrizione incollata, e ne ricava verbali | Trascrizione sul computer del cliente |
+| Video Editor | Monta clip, immagini e musica; crea immagini e clip con i fornitori del registro (provato solo con fornitori finti) | Pubblicazione |
 
 Tutti gli agenti consultano la memoria dell'azienda.
 
@@ -422,7 +443,7 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 - **Registro**: ogni azione finisce in un registro a catena di hash. Una riga cambiata o cancellata rompe la catena.
 - **Accessi**: password con PBKDF2-SHA256 (600.000 giri), sessioni di 12 ore, blocco per qualche minuto dopo 5 tentativi sbagliati sulla stessa email dallo stesso indirizzo (dalla versione 22 anche dopo 30 da un indirizzo in 10 minuti e 50 su una email in 15 minuti).
 - **Credenziali dei collegamenti**: cifrate con `SFB_SECRET_KEY` e il pacchetto `cryptography`. Senza cifratura password, chiavi e accessi (Google, Facebook) non si salvano; con la chiave ma senza `cryptography` il salvataggio viene rifiutato. Fa eccezione la scappatoia delle prove `SFB_ALLOW_PLAINTEXT_TOKENS=1`, che `controlla-produzione` segnala come da togliere; per le chiavi del registro dei modelli e i segreti delle impostazioni della piattaforma vale solo in demo.
-- **Testi esterni**: email, pagine, messaggi e fogli arrivano all'agente marcati come dati non fidati. Gli agenti aprono solo indirizzi scritti dall'utente o trovati dalla ricerca nella stessa richiesta, mai reti interne.
+- **Testi esterni**: email, pagine, messaggi, fogli, trascrizioni e messaggi d'errore dei fornitori arrivano all'agente marcati come dati non fidati. Gli agenti aprono solo indirizzi scritti dall'utente o trovati dalla ricerca nella stessa richiesta, mai reti interne.
 
 ## Limiti da conoscere
 
@@ -435,11 +456,13 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 - **Il launcher non si aggiorna da solo**: i pacchetti sì, il programma no. La scheda Computer mostra la versione di ogni launcher.
 - **Un lavoro alla volta per computer, e uno alla volta sul server.** Un montaggio lungo fa aspettare i successivi.
 - **Gli strumenti brevi sul computer (Dev, Email) aspettano la risposta per 30 secondi**; il modello locale per 110. Con il computer spento l'agente lo dice subito.
-- I lavori automatici consumano token a ogni giro: la scheda Consumi mostra quanto. Non c'è un tetto di spesa per azienda (dalla versione 6 c'è: il tetto di consumo, accanto a ogni azienda nella schermata del gestore).
+- I lavori automatici consumano token a ogni giro: la scheda Consumi mostra quanto. Non c'è un tetto di spesa per azienda (dalla versione 6 c'è: il tetto di consumo, accanto a ogni azienda nella schermata del gestore; dalla fase 2 del gateway anche il tetto di spesa in euro, facoltativo).
+- **Immagini e clip generate sono lavori sul server, un passo alla volta**: un fornitore lento fa aspettare i controlli degli altri lavori. Il tetto in euro conta un lavoro quando finisce: i lavori già partiti (al massimo 3 per azienda) possono superarlo di poco.
 
 ## Cosa non è stato provato
 
 - **Il gateway dei modelli** (registro, cambio di fornitore, costo stimato) è provato solo con fornitori finti locali: i codici d'errore che fanno cambiare fornitore seguono la documentazione HTTP, non sono stati visti arrivare da fornitori veri. Le immagini sono provate nei due formati (Messages e Chat Completions) solo con fornitori finti.
+- **Voce, trascrizione, immagini e video** (fase 2) sono scritti sulla documentazione di OpenAI, ElevenLabs, Replicate e fal e provati solo con fornitori finti locali: non è stato provato con servizi veri né con motori in casa propria (Kokoro-FastAPI, server faster-whisper) che i loro risultati abbiano davvero le forme previste, né che i modelli di Replicate e di fal accettino una richiesta con la sola descrizione (`prompt`).
 - **Nessuna chiamata a servizi veri.** Claude, Kimi, ChatGPT, Google (consenso, Gmail, Calendar, Fogli), Telegram, WhatsApp, Shopify, Brave, IMAP e SMTP sono scritti secondo la documentazione ma provati solo contro servizi finti locali (modelli, Google, Telegram, Brave, IMAP e SMTP) o non provati affatto (WhatsApp e Shopify). La prima prova con chiavi vere va fatta da te.
 - **L'invio vero dell'email di conferma** e i caricamenti oltre i 24 MB. Il lettore dei caricamenti è stato provato anche con il contenuto spezzato in pezzi da 1 byte.
 - **Solo Linux**, con Python 3.11 e 3.13. Per Python 3.9 è stata controllata la sintassi, non l'esecuzione. Su macOS e Windows non è stato eseguito (dalla versione 17 il server viene acceso anche su Windows e macOS di GitHub, per la prova del launcher; le prove automatiche no).
@@ -454,7 +477,7 @@ Rispetto alla schermata del video dimostrativo non ci sono: il riquadro «Attivi
 ## Come può verificarlo una terza persona
 
 ```bash
-python3 -m unittest discover -s tests -v     # 299 prove, senza chiavi e senza Internet (10 chiedono FFmpeg o openssl: se mancano vengono saltate; 2 del gateway chiedono il pacchetto cryptography)
+python3 -m unittest discover -s tests -v     # 317 prove, senza chiavi e senza Internet (11 chiedono FFmpeg o openssl: se mancano vengono saltate; 2 del gateway chiedono il pacchetto cryptography)
 python3 manage.py verifica-registro          # ricalcola la catena di ogni azienda
 python3 strumenti/traduzioni.py en           # testi senza traduzione inglese: deve dire «mancano 0» su ogni riga
 ```
@@ -479,7 +502,7 @@ A mano: entra con Demo Start, tocca un agente bloccato, e manda `POST /api/chat`
 3. **Prova con chiavi vere** di ogni collegamento che vendi.
 4. **Verifica Google** dell'applicazione, se vendi l'accesso Google (vedi sopra).
 5. **Recupero password**: oggi la cambia un altro amministratore. Non c'è invio per email né secondo fattore (dalla versione 6 c'è il recupero per email, se la posta è configurata, e dalla 23 l'accesso in due passaggi). Con la registrazione aperta diventa urgente: chi si registra da solo ed è l'unico amministratore, se dimentica la password resta fuori.
-   **Tetto di spesa** per azienda sui modelli: non c'è (dalla versione 6 c'è).
+   **Tetto di spesa** per azienda sui modelli: non c'è (dalla versione 6 c'è, in token; dalla fase 2 del gateway anche in euro).
    **Proxy**: i caricamenti grandi richiedono che il proxy HTTPS accetti corpi fino a `SFB_UPLOAD_MAX_MB`.
 6. **Privacy**: messaggi, posta letta e documenti in memoria vanno ai fornitori dei modelli e restano in chiaro nel database. Servono informativa e accordi sul trattamento dei dati con i clienti: da far vedere a un legale.
 7. **Nome**: «Alvea» è vicino a un marchio noto. Controllo sul marchio prima di venderlo.
@@ -500,6 +523,7 @@ server/google.py    accesso Google            server/scheduler.py  lavori automa
 server/memory.py    memoria e documenti       server/news.py       novità
 server/llm.py       adattatori Messages e Chat Completions   server/fake_llm.py   modello finto (demo e prove)
 server/gateway.py   gateway: fornitore, cambi, chiamate       server/registry.py   registro dei modelli
+server/mediacalls.py voce, trascrizione, immagini e video: adattatori, lavori, scaricamenti
 server/auth.py      password e sessioni       server/audit.py      registro a catena di hash
 server/db.py        database e aggiornamenti  server/ops.py        aziende, utenti, arresto
 server/team.py      agenti scelti             server/registration.py registrazione e verifica email
@@ -511,5 +535,5 @@ packages/email      posta dal computer        packages/modello     modello local
 launcher/           il programma per il computer del cliente (lo stesso che il sito fa scaricare)
 web/app.js          schermata                 web/office.js        stanza, postazioni, personaggi
 web/vendor/mini3d.js motore 3D locale (WebGL) storage/             file delle aziende (creata al primo caricamento)
-tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v25.py)
+tests/              prove (base.py, test_server.py, test_nuove.py, da test_v3.py a test_v26.py)
 ```

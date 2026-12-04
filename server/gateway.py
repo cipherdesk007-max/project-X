@@ -20,10 +20,15 @@ Come va una chiamata:
    token, unità, quantità e costo stimato se il fornitore ha un prezzo. Il tetto mensile delle aziende si conta come prima, in agents.py,
    sulla tabella `usage`.
 
-Tipi di lavoro e cambio di fornitore (SWITCH). Testo e visione cambiano da soli. Immagini, voce e trascrizione, per ora, non cambiano.
-I video cambiano fornitore solo lasciando una riga nel registro delle azioni della piattaforma (_notice): un video fatto da un altro
-fornitore costa e appare diverso. Gli adattatori di questi tipi, anche a lavori asincroni (invio, poi controllo), si aggiungono a CALLS
-e a registry.ADAPTERS e usano lo stesso giro (_dispatch): il registro non cambia.
+Tipi di lavoro e cambio di fornitore (SWITCH). Testo e visione cambiano da soli. Immagini, voce e trascrizione non cambiano.
+I video cambiano fornitore solo lasciando una riga nel registro delle azioni della piattaforma e un avviso all'azienda (_notice): un video
+fatto da un altro fornitore costa e appare diverso. Gli adattatori di voce, trascrizione, immagini e video (anche a lavori asincroni:
+invio, poi controllo) stanno in mediacalls.py e usano lo stesso giro (_dispatch) e lo stesso registro delle chiamate (_record, con la
+quantità nell'unità del fornitore: caratteri, secondi, minuti, immagini). Un errore «incerto» (il fornitore potrebbe aver già accettato
+il lavoro: connessione caduta dopo l'invio) non fa mai cambiare fornitore: si rischierebbe di pagarlo due volte.
+
+Tetto di spesa in euro (facoltativo, per azienda, spento di default): conta il costo stimato di tutte le chiamate del mese, testo e media
+(month_cost_micro). Con il tetto acceso un fornitore senza prezzo non serve quell'azienda, tranne il modello «Locale», che non costa.
 """
 from __future__ import annotations
 
@@ -31,7 +36,7 @@ import json
 import sqlite3
 import sys
 
-from . import audit, config, db, llm, registry
+from . import audit, config, db, llm, news, registry
 from .llm import LLMError
 
 PLATFORM = 0
@@ -86,6 +91,8 @@ def has_images(messages):
 
 def switchable(err):
     """Vero se dopo questo errore si può provare il fornitore successivo dello stesso alias."""
+    if err.reason == "incerto":  # il fornitore potrebbe aver già accettato il lavoro: un altro lo rifarebbe, e lo si pagherebbe due volte
+        return False
     if err.status is not None:
         return err.status not in NO_SWITCH
     return err.reason != "configurazione"  # attesa, connessione, risposta illeggibile, o un errore senza dettagli (il launcher): sì
@@ -104,8 +111,16 @@ def _settings(row, tenant_keys=None, allow_platform=True):
     return {"kind": row["adapter"], "base": row["base_url"], "key": key, "model": row["model"], "key_name": ""}
 
 
+def _media_adapter(adapter):
+    """Vero se il tipo di API è uno degli adattatori media (voce, trascrizione, immagini, video)."""
+    from . import mediacalls  # qui dentro: mediacalls usa questo modulo
+    return adapter in mediacalls.ADAPTERS
+
+
 def _ready(row, tenant_keys=None, allow_platform=True):
     if row["adapter"] not in CALLS:
+        if row["kind"] in registry.MEDIA_KINDS and _media_adapter(row["adapter"]):
+            return bool(allow_platform and row["base_url"] and row["model"] and registry.secret_of(row)[1] is None)
         return False
     s = _settings(row, tenant_keys, allow_platform)
     if row["builtin"]:
@@ -135,9 +150,10 @@ def configured(alias, tenant_keys=None, allow_platform=True, con=None):
             con.close()
 
 
-def _problem(row, s, alias, needs, allow_platform, post, caller):
-    """Perché questo fornitore non può rispondere a questa richiesta (un LLMError da mostrare se nessuno risponde), oppure None."""
-    if row["adapter"] not in CALLS:  # una riga scritta da una versione con più adattatori: si salta, non si rompe la richiesta
+def _problem(row, s, alias, needs, allow_platform, post, caller, known=None):
+    """Perché questo fornitore non può rispondere a questa richiesta (un LLMError da mostrare se nessuno risponde), oppure None.
+    `known`: gli adattatori che questa richiesta sa chiamare (di base quelli di testo e visione; mediacalls passa i suoi)."""
+    if row["adapter"] not in (CALLS if known is None else known):  # una riga scritta da una versione con più adattatori: si salta, non si rompe la richiesta
         return _why(LLMError("Il fornitore «%s» usa un tipo di API che questa versione non sa chiamare." % row["provider"]), "configurazione")
     if row["builtin"]:
         err = llm.builtin_problem(row["builtin"], s, allow_platform, post)
@@ -158,18 +174,60 @@ def _problem(row, s, alias, needs, allow_platform, post, caller):
                                  "sezione «Registro dei modelli»." % row["provider"]), "configurazione")
     if needs == "visione" and row["kind"] != "visione":
         return _why(LLMError("Il fornitore «%s» non legge immagini: nel registro è di tipo «testo»." % row["provider"]), "configurazione")
-    if caller.tenant_id and alias not in registry.BUILTINS and row["price_micro"] is None:
+    return price_problem(row, alias, caller)
+
+
+def price_problem(row, alias, caller, con=None):
+    """Un fornitore senza prezzo per un'azienda che deve contare quanto spende: un LLMError da mostrare, oppure None.
+    Con i crediti accesi un alias nuovo senza prezzo non si regala (scelta prudente, da confermare); con il tetto di spesa in euro acceso
+    nessun fornitore senza prezzo serve quell'azienda, perché la sua spesa non si potrebbe contare. Il modello «Locale» non costa."""
+    if not caller.tenant_id or row["price_micro"] is not None or alias == "locale":
+        return None
+    if alias not in registry.BUILTINS:
         from . import credits
-        if credits.enabled():  # scelta prudente, da confermare: un alias nuovo senza prezzo non si regala alle aziende con i crediti accesi
+        if credits.enabled():
             return _why(LLMError("Con i crediti attivi un fornitore senza prezzo non serve le aziende: il gestore scrive il prezzo di «%s» nel pannello, "
                                  "sezione «Registro dei modelli»." % row["provider"]), "configurazione")
+    if euro_cap_micro(con or caller.con, caller.tenant_id):
+        return _why(LLMError("Con il tetto di spesa in euro attivo, un fornitore senza prezzo non serve questa azienda: il gestore scrive il prezzo di «%s» "
+                             "nel pannello, sezione «Registro dei modelli»." % row["provider"]), "configurazione")
     return None
 
 
-def _notice(con, alias, row, err):
-    """Cambio di fornitore «con avviso» (i video): resta una riga nel registro delle azioni della piattaforma, prima di passare oltre."""
-    if con is not None:
-        audit.record(con, PLATFORM, None, "modello_cambio_fornitore", {"alias": alias, "fornitore": row["provider"], "errore": str(err)[:200]})
+def euro_cap_micro(con, tenant_id):
+    """Il tetto di spesa del mese di un'azienda, in milionesimi di euro: 0 = spento (è così di default)."""
+    if con is None or not tenant_id:
+        return 0
+    try:
+        row = con.execute("SELECT monthly_euro_cap_micro FROM tenants WHERE id=?", (tenant_id,)).fetchone()
+    except sqlite3.OperationalError:  # database di una versione precedente, non ancora aggiornato
+        return 0
+    return int(row[0] or 0) if row else 0
+
+
+def month_cost_micro(con, tenant_id):
+    """Spesa stimata del mese in corso (UTC) di un'azienda, in milionesimi di euro: testo e media, dal registro delle chiamate.
+    Le chiamate senza prezzo non entrano (il loro costo non si conosce); quelle della Prova dei modelli sono della piattaforma."""
+    return con.execute("SELECT COALESCE(SUM(cost_micro),0) FROM model_calls WHERE tenant_id=? AND purpose='clienti' AND substr(created_at,1,7)=?",
+                       (tenant_id, db.now()[:7])).fetchone()[0]
+
+
+def _notice(con, alias, row, err, caller=None, nxt=None):
+    """Cambio di fornitore «con avviso» (i video), subito prima di chiamare il successivo `nxt`: resta una riga nel registro delle azioni
+    della piattaforma (la vede il gestore; la chiamata finisce anche in fondo al registro dei modelli) e, se il lavoro è di un'azienda,
+    una nel suo registro e un avviso nelle sue novità. Mai la chiave: l'errore arriva già ripulito dall'adattatore."""
+    if con is None:
+        return
+    tenant_id = getattr(caller, "tenant_id", 0) or 0
+    then = (nxt or {}).get("provider", "")
+    audit.record(con, PLATFORM, None, "modello_cambio_fornitore", {"alias": alias, "fornitore": row["provider"], "errore": str(err)[:200],
+                                                                    "successivo": then, "azienda": tenant_id})
+    if tenant_id:
+        audit.record(con, tenant_id, getattr(caller, "user_id", None), "modello_cambio_fornitore",
+                     {"alias": alias, "fornitore": row["provider"], "successivo": then})
+        news.add(con, tenant_id, "avviso", "Cambio di fornitore per un video",
+                 "Il fornitore «%s» non ha preso il lavoro (%s): lo prepara «%s», il successivo del registro. Un video fatto da un altro "
+                 "fornitore può costare e apparire diverso." % (row["provider"], str(err)[:200], then))
 
 
 def _final(alias, failures, first_problem, failure):
@@ -181,19 +239,24 @@ def _final(alias, failures, first_problem, failure):
         return failure
     err = LLMError("Nessun fornitore di «%s» ha risposto (%d provati). L'ultimo, «%s»: %s" % (alias, len(failures), failures[-1]["provider"], failure))
     err.status, err.reason = failure.status, failure.reason
+    err.untrusted = getattr(failure, "untrusted", "")  # il testo scritto dal fornitore resta riconoscibile (lavori media)
     return err
 
 
-def _dispatch(con, alias, chain, locked, prepare, call):
+def _dispatch(con, alias, chain, locked, prepare, call, caller=None):
     """Il giro sui fornitori, uguale per ogni tipo di lavoro. `prepare(row)` ritorna (impostazioni, problema); `call(row, impostazioni)`
-    chiama il fornitore e alza LLMError se fallisce. `locked` = un solo fornitore, senza cambi.
+    chiama il fornitore e alza LLMError se fallisce. `locked` = un solo fornitore, senza cambi. `caller`: per chi è il lavoro (l'avviso
+    di un cambio di fornitore va anche all'azienda).
     Ritorna (risposta, riga, impostazioni, tentativi falliti, errore): errore None se qualcuno ha risposto."""
-    failures, first_problem, failure, last, skipped = [], None, None, None, None
+    failures, first_problem, failure, last, skipped, pending = [], None, None, None, None, None
     for row in chain:
         s, problem = prepare(row)
         if problem is not None:
             first_problem, skipped = first_problem or problem, skipped or (row, s)
             continue
+        if pending is not None:  # «con avviso»: prima l'avviso, poi il fornitore successivo; senza un successivo pronto, nessun cambio
+            _notice(con, alias, pending[0], pending[1], caller, row)
+            pending = None
         try:
             return call(row, s), row, s, failures, None
         except LLMError as e:
@@ -203,19 +266,24 @@ def _dispatch(con, alias, chain, locked, prepare, call):
             if locked or policy == "mai" or not switchable(e):
                 break
             if policy == "con_avviso":
-                _notice(con, alias, row, e)
+                pending = (row, e)
     row, s = last or skipped or (None, None)  # nel registro delle chiamate: l'ultimo che ha fallito, o il primo che non era pronto
     return None, row, s, failures, _final(alias, failures, first_problem, failure)
 
 
-def _record(con, caller, alias, kind, row, s, outcome, usage, failures, error=""):
-    """Una riga in model_calls per ogni chiamata. Se il database è troppo carico per scriverla, la risposta vale lo stesso."""
+def _record(con, caller, alias, kind, row, s, outcome, usage, failures, error="", quantity=None):
+    """Una riga in model_calls per ogni chiamata. Se il database è troppo carico per scriverla, la risposta vale lo stesso.
+    `quantity`: per i lavori media, quanto è stato prodotto nell'unità del fornitore (vedi cost_micro); None se non si conosce."""
     if con is None:
         return
     tokens_in, tokens_out = usage
     unit = row["unit"] if row else ""
-    units = tokens_in + tokens_out if unit == "token" else (1 if unit == "richiesta" and outcome == "ok" else 0)
-    cost = cost_micro(row, tokens_in, tokens_out) if row and outcome == "ok" else None
+    if row and row["kind"] in registry.MEDIA_KINDS:
+        units = (1 if unit == "richiesta" else (quantity or 0)) if outcome == "ok" else 0
+        cost = cost_micro(row, quantity=quantity) if outcome == "ok" else None
+    else:
+        units = tokens_in + tokens_out if unit == "token" else (1 if unit == "richiesta" and outcome == "ok" else 0)
+        cost = cost_micro(row, tokens_in, tokens_out) if row and outcome == "ok" else None
     try:
         con.execute("INSERT INTO model_calls(tenant_id,user_id,purpose,alias,kind,route_id,provider,adapter,model,outcome,input_tokens,output_tokens,"
                     "unit,units,cost_micro,fallback,error,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -227,8 +295,12 @@ def _record(con, caller, alias, kind, row, s, outcome, usage, failures, error=""
             sys.stderr.write("chiamata a un modello non scritta nel registro delle chiamate: %s\n" % e)
 
 
-def cost_micro(row, tokens_in, tokens_out):
-    """Costo stimato di una risposta in milionesimi di euro, dal prezzo del registro. None se il prezzo non c'è."""
+PER = {"caratteri": 1000, "secondo": 1, "minuto": 1, "immagine": 1}  # il prezzo dei caratteri è per 1.000; gli altri per unità
+
+
+def cost_micro(row, tokens_in=0, tokens_out=0, quantity=None):
+    """Costo stimato in milionesimi di euro, dal prezzo del registro. None se il prezzo non c'è, o se non si sa quanto è stato prodotto.
+    `quantity` (lavori media) è nell'unità della riga: caratteri, secondi, minuti (anche frazioni) o immagini."""
     if row is None or row["price_micro"] is None:
         return None
     if row["unit"] == "token":  # prezzo per milione di token; quello in uscita, se c'è, vale per i token generati
@@ -236,7 +308,9 @@ def cost_micro(row, tokens_in, tokens_out):
         return (tokens_in * row["price_micro"] + tokens_out * out_price + registry.MICRO // 2) // registry.MICRO
     if row["unit"] == "richiesta":
         return row["price_micro"]
-    return None  # le unità dei lavori media arrivano con i loro adattatori
+    if quantity is None or row["unit"] not in PER:
+        return None
+    return int(round(float(quantity) * row["price_micro"] / PER[row["unit"]]))
 
 
 def chat(alias, system, messages, tools, tenant_keys=None, allow_platform=True, post=None, who=None, route=None):
@@ -256,7 +330,8 @@ def _chat(con, caller, alias, system, messages, tools, tenant_keys, allow_platfo
         raise LLMError("Modello sconosciuto.")
     other = [r["kind"] for r in rows if r["kind"] not in registry.TEXT_KINDS]
     if other:
-        raise LLMError("«%s» è un alias di tipo «%s»: in questa versione il gateway chiama solo modelli di testo e visione." % (alias, other[0]))
+        raise LLMError("«%s» è un alias di tipo «%s»: la chat e la Prova dei modelli chiamano solo modelli di testo e visione; voce, "
+                       "trascrizione, immagini e video li chiamano gli agenti con i loro strumenti." % (alias, other[0]))
     needs = "visione" if has_images(messages) else "testo"
     pin_id, pin_adapter = _pinned(messages)
     if route is not None:  # un fornitore preciso (Prova dei modelli), qualunque sia il suo stato
